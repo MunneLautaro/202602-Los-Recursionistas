@@ -2,7 +2,10 @@ package unq.losrecursionistas.backend.service;
 
 import org.junit.jupiter.api.Test;
 import unq.losrecursionistas.backend.model.*;
-import unq.losrecursionistas.backend.persistence.repository.interfaces.*;
+import unq.losrecursionistas.backend.persistence.repository.interfaces.RepositorioAuditoriaTransaccional;
+import unq.losrecursionistas.backend.persistence.repository.interfaces.RepositorioOrden;
+import unq.losrecursionistas.backend.persistence.repository.interfaces.RepositorioTenenciaToken;
+import unq.losrecursionistas.backend.persistence.repository.interfaces.RepositorioTransaccionMercado;
 import unq.losrecursionistas.backend.service.impl.MatchingEngineImpl;
 import unq.losrecursionistas.backend.service.interfaces.MetricasNegocio;
 
@@ -10,7 +13,7 @@ import java.math.BigDecimal;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class MatchingEngineTest {
@@ -56,8 +59,10 @@ class MatchingEngineTest {
     void solicitaAlRepositorioSoloElJugadorPrecioYUsuarioCompatibles() {
         RepositorioOrden ordenes = mock(RepositorioOrden.class);
         MetricasNegocio metricas = mock(MetricasNegocio.class);
-        MatchingEngineImpl engine = new MatchingEngineImpl(ordenes, mock(RepositorioTenenciaToken.class),
-                mock(RepositorioTransaccionMercado.class), mock(RepositorioAuditoriaTransaccional.class), metricas);
+        RepositorioTenenciaToken tenencias = mock(RepositorioTenenciaToken.class);
+        RepositorioTransaccionMercado transacciones = mock(RepositorioTransaccionMercado.class);
+        RepositorioAuditoriaTransaccional auditorias = mock(RepositorioAuditoriaTransaccional.class);
+        MatchingEngineImpl engine = new MatchingEngineImpl(ordenes, tenencias, transacciones, auditorias, metricas);
         Usuario comprador = usuario("comprador", 100, 1L);
         Jugador jugador = jugador(10L);
         Orden compra = Orden.crear(comprador, jugador, TipoOrden.COMPRA, 1,

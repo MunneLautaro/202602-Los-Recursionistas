@@ -1,7 +1,10 @@
 package unq.losrecursionistas.backend.service;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.data.domain.*;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import unq.losrecursionistas.backend.model.Orden;
 import unq.losrecursionistas.backend.model.TipoOrden;
 import unq.losrecursionistas.backend.persistence.repository.interfaces.*;
@@ -49,8 +52,12 @@ class MercadoConsultaServiceTest {
 
     private static MercadoServiceImpl service(RepositorioOrden ordenes,
                                                RepositorioTransaccionMercado transacciones) {
-        return new MercadoServiceImpl(mock(RepositorioUsuario.class), mock(RepositorioJugador.class),
-                mock(RepositorioCotizacion.class), mock(RepositorioTenenciaToken.class),
-                ordenes, transacciones, mock(MatchingEngine.class));
+        RepositorioUsuario usuarios = mock(RepositorioUsuario.class);
+        RepositorioJugador jugadores = mock(RepositorioJugador.class);
+        RepositorioCotizacion cotizaciones = mock(RepositorioCotizacion.class);
+        RepositorioTenenciaToken tenencias = mock(RepositorioTenenciaToken.class);
+        MatchingEngine matchingEngine = mock(MatchingEngine.class);
+        return new MercadoServiceImpl(usuarios, jugadores, cotizaciones, tenencias,
+                ordenes, transacciones, matchingEngine);
     }
 }
