@@ -1,10 +1,6 @@
 package unq.losrecursionistas.backend.adapter.whoscored;
 
-import com.microsoft.playwright.Browser;
-import com.microsoft.playwright.BrowserContext;
-import com.microsoft.playwright.BrowserType;
-import com.microsoft.playwright.Page;
-import com.microsoft.playwright.Playwright;
+import com.microsoft.playwright.*;
 import com.microsoft.playwright.options.WaitUntilState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -303,7 +299,7 @@ public class ScrapingRestAdapter implements ScrapingPort {
         builder.mergeHtmlCell(FIELD_OPPONENT, htmlCell(row, "grid-abs"));
     }
 
-    private PageData load(String path, String fase) {
+    PageData load(String path, String fase) {
         String url = normalizedBaseUrl() + path;
         int maxRetries = Math.max(1, configuration.getMaxRetries() + 1);
         Exception lastException = null;
@@ -867,6 +863,6 @@ public class ScrapingRestAdapter implements ScrapingPort {
         }
     }
 
-    private record PageData(List<JsonNode> json, String html) {
+    record PageData(List<JsonNode> json, String html) {
     }
 }

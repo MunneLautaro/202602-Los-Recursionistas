@@ -13,6 +13,8 @@ import unq.losrecursionistas.backend.service.interfaces.JwtService;
 import unq.losrecursionistas.backend.service.interfaces.ResultadoLogin;
 import unq.losrecursionistas.backend.service.interfaces.UsuarioService;
 
+import java.util.Set;
+
 @Service
 @Transactional
 public class AuthServiceImpl implements AuthService {
