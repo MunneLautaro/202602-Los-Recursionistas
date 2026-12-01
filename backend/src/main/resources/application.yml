@@ -28,14 +28,44 @@ mercado:
 jwt:
   secret: ${JWT_SECRET:clave-local-de-desarrollo-de-32-bytes-minimo}
 
+logging:
+  pattern:
+    level: "%5p [%X{correlationId:-}]"
+
+auditoria:
+  log:
+    ruta: ${AUDITORIA_LOG_RUTA:logs/auditoria.log}
+    dias-retencion: ${AUDITORIA_LOG_DIAS_RETENCION:30}
+  parametros:
+    largo-maximo: ${AUDITORIA_PARAMETROS_LARGO_MAXIMO:2000}
+
 springdoc:
   show-actuator: ${SPRINGDOC_SHOW_ACTUATOR:true}
 
 management:
   endpoints:
+    access:
+      default: none
     web:
       exposure:
-        include: ${MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE:health}
+        include: ${MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE:health,info,metrics,prometheus}
+  endpoint:
+    health:
+      access: read-only
+      show-details: when-authorized
+      show-components: when-authorized
+      roles: ROLE_ADMIN
+      probes:
+        enabled: false
+    info:
+      access: read-only
+    metrics:
+      access: read-only
+    prometheus:
+      access: read-only
+  metrics:
+    tags:
+      application: ${spring.application.name}
 
 football:
   api:

@@ -5,7 +5,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.userdetails.User;
 import unq.losrecursionistas.backend.controller.dto.usuario.RecargaCreditosRequest;
 import unq.losrecursionistas.backend.model.Usuario;
-import unq.losrecursionistas.backend.persistence.repository.interfaces.RepositorioUsuario;
+import unq.losrecursionistas.backend.service.interfaces.UsuarioService;
 import unq.losrecursionistas.backend.service.interfaces.MercadoService;
 
 import java.math.BigDecimal;
@@ -21,7 +21,7 @@ class CreditosControllerTest {
     @Test
     void recargaCreditosParaUsuarioAutenticado() {
         MercadoService mercado = mock(MercadoService.class);
-        RepositorioUsuario usuarios = mock(RepositorioUsuario.class);
+        UsuarioService usuarios = mock(UsuarioService.class);
         Usuario solicitante = Usuario.builder().id(1L).nombreUsuario("ana").saldo(10D).build();
         Usuario actualizado = Usuario.builder().id(2L).nombreUsuario("beto").saldo(25D).build();
         when(usuarios.buscarPorNombreUsuario("ana")).thenReturn(solicitante);
@@ -36,7 +36,7 @@ class CreditosControllerTest {
     @Test
     void rechazaOperacionSinPrincipal() {
         MercadoService mercado = mock(MercadoService.class);
-        RepositorioUsuario usuarios = mock(RepositorioUsuario.class);
+        UsuarioService usuarios = mock(UsuarioService.class);
         CreditosController controller = new CreditosController(mercado, usuarios);
         var request = new RecargaCreditosRequest(BigDecimal.ONE);
 
@@ -47,7 +47,7 @@ class CreditosControllerTest {
 
     @Test
     void permiteSaldoPropioYSaldoDeAdmin() {
-        RepositorioUsuario usuarios = mock(RepositorioUsuario.class);
+        UsuarioService usuarios = mock(UsuarioService.class);
         Usuario propio = Usuario.builder().id(1L).nombreUsuario("ana").saldo(10D)
                 .autoridades(Set.of("ROLE_USUARIO")).build();
         Usuario admin = Usuario.builder().id(9L).nombreUsuario("admin").saldo(10D)
@@ -67,7 +67,7 @@ class CreditosControllerTest {
 
     @Test
     void rechazaConsultarOtraCuenta() {
-        RepositorioUsuario usuarios = mock(RepositorioUsuario.class);
+        UsuarioService usuarios = mock(UsuarioService.class);
         Usuario propio = Usuario.builder().id(1L).nombreUsuario("ana").saldo(10D)
                 .autoridades(Set.of("ROLE_USUARIO")).build();
         when(usuarios.buscarPorNombreUsuario("ana")).thenReturn(propio);

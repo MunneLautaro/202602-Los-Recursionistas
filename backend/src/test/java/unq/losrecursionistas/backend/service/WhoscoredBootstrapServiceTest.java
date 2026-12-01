@@ -14,7 +14,7 @@ import unq.losrecursionistas.backend.persistence.repository.interfaces.Repositor
 import unq.losrecursionistas.backend.persistence.repository.interfaces.RepositorioJugador;
 import unq.losrecursionistas.backend.persistence.repository.interfaces.RepositorioLiga;
 import unq.losrecursionistas.backend.service.impl.MatchingWhoscoredService;
-import unq.losrecursionistas.backend.service.impl.WhoscoredBootstrapService;
+import unq.losrecursionistas.backend.service.impl.WhoscoredBootstrapServiceImpl;
 import unq.losrecursionistas.backend.service.interfaces.IngestaWhoscoredService;
 
 import java.util.List;
@@ -44,7 +44,7 @@ class WhoscoredBootstrapServiceTest {
         when(matching.vincular(player)).thenReturn(new MatchingWhoscoredService.ResultadoMatching(
                 MatchingWhoscoredService.Estado.VINCULADO, jugador, null));
         when(ligas.obtenerLigas()).thenReturn(List.of(liga));
-        WhoscoredBootstrapService service = new WhoscoredBootstrapService(scraping, config, ligas, equipos,
+        WhoscoredBootstrapServiceImpl service = new WhoscoredBootstrapServiceImpl(scraping, config, ligas, equipos,
                 jugadores, matching, ingesta);
 
         service.vincularEquipos(liga, 10L);

@@ -7,7 +7,7 @@ import org.springframework.security.core.userdetails.User;
 import unq.losrecursionistas.backend.controller.dto.orden.OrdenRequest;
 import unq.losrecursionistas.backend.controller.dto.whoscored.IniciarIngestaRequest;
 import unq.losrecursionistas.backend.model.*;
-import unq.losrecursionistas.backend.persistence.repository.interfaces.RepositorioUsuario;
+import unq.losrecursionistas.backend.service.interfaces.UsuarioService;
 import unq.losrecursionistas.backend.service.interfaces.EjecucionIngestaService;
 import unq.losrecursionistas.backend.service.interfaces.IngestaWhoscoredService;
 import unq.losrecursionistas.backend.service.interfaces.MercadoService;
@@ -41,7 +41,7 @@ class RemainingControllersTest {
     @Test
     void protegeYDelegaOperacionesDeMercado() {
         MercadoService mercado = mock(MercadoService.class);
-        RepositorioUsuario usuarios = mock(RepositorioUsuario.class);
+        UsuarioService usuarios = mock(UsuarioService.class);
         Usuario usuario = Usuario.builder().id(1L).nombreUsuario("ana").saldo(100D)
                 .autoridades(Set.of("ROLE_USUARIO")).build();
         Jugador jugador = Jugador.builder().id(2L).nombre("Jugador").posicion("DEL")
@@ -63,7 +63,7 @@ class RemainingControllersTest {
     @Test
     void listaOrdenesTransaccionesYTenencias() {
         MercadoService mercado = mock(MercadoService.class);
-        RepositorioUsuario usuarios = mock(RepositorioUsuario.class);
+        UsuarioService usuarios = mock(UsuarioService.class);
         Usuario usuario = Usuario.builder().id(1L).nombreUsuario("ana").saldo(100D)
                 .autoridades(Set.of("ROLE_USUARIO")).build();
         when(usuarios.buscarPorNombreUsuario("ana")).thenReturn(usuario);
@@ -84,7 +84,7 @@ class RemainingControllersTest {
 
     @Test
     void obtienePerfilYRechazaPrincipalInvalido() {
-        RepositorioUsuario usuarios = mock(RepositorioUsuario.class);
+        UsuarioService usuarios = mock(UsuarioService.class);
         Usuario usuario = Usuario.builder().id(1L).nombreUsuario("ana").saldo(10D).build();
         when(usuarios.buscarPorNombreUsuario("ana")).thenReturn(usuario);
         UsuarioController controller = new UsuarioController(usuarios);

@@ -28,6 +28,8 @@ dependencies {
 	implementation 'org.springframework.security:spring-security-oauth2-jose'
 	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.1.1'
 	implementation 'org.springframework.boot:spring-boot-starter-actuator'
+	implementation 'io.micrometer:micrometer-registry-prometheus'
+	implementation 'org.springframework.boot:spring-boot-starter-aspectj'
 	implementation 'io.github.resilience4j:resilience4j-ratelimiter:2.2.0'
 	implementation 'com.microsoft.playwright:playwright:1.56.0'
 	compileOnly 'org.projectlombok:lombok'
@@ -42,6 +44,7 @@ dependencies {
 	testImplementation 'org.mockito:mockito-core'
 	testImplementation 'org.testcontainers:junit-jupiter:1.21.3'
 	testImplementation 'org.testcontainers:postgresql:1.21.3'
+	testImplementation 'com.tngtech.archunit:archunit-junit5:1.4.1'
 	testCompileOnly 'org.projectlombok:lombok'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 	testRuntimeOnly 'com.h2database:h2'
@@ -72,4 +75,8 @@ sonar {
         property "sonar.coverage.jacoco.xmlReportPaths",
                 "${layout.buildDirectory.get().asFile}/reports/jacoco/test/jacocoTestReport.xml"
     }
+}
+
+springBoot {
+	buildInfo()
 }

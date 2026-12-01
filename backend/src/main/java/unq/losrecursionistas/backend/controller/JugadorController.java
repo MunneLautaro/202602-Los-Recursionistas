@@ -10,7 +10,6 @@ import unq.losrecursionistas.backend.controller.dto.jugador.JugadorFiltroRequest
 import unq.losrecursionistas.backend.controller.dto.jugador.JugadorResponseDTO;
 import unq.losrecursionistas.backend.model.EstadisticaTemporada;
 import unq.losrecursionistas.backend.model.Jugador;
-import unq.losrecursionistas.backend.persistence.repository.interfaces.RepositorioEstadisticaTemporada;
 import unq.losrecursionistas.backend.service.interfaces.JugadorService;
 
 import java.util.LinkedHashMap;
@@ -23,14 +22,9 @@ import java.util.Objects;
 public class JugadorController {
 
     private final JugadorService jugadorService;
-    private final RepositorioEstadisticaTemporada estadisticas;
-    private final ScrapingConfiguration configuracion;
 
-    public JugadorController(JugadorService jugadorService, RepositorioEstadisticaTemporada estadisticas,
-                             ScrapingConfiguration configuracion) {
+    public JugadorController(JugadorService jugadorService) {
         this.jugadorService = jugadorService;
-        this.estadisticas = estadisticas;
-        this.configuracion = configuracion;
     }
 
     @GetMapping("/{id}")
@@ -51,8 +45,7 @@ public class JugadorController {
     @GetMapping("/{id}/stats")
     public Map<String, Object> estadisticas(@PathVariable Long id) {
         Jugador jugador = jugadorService.obtenerJugadorPorId(id);
-        List<EstadisticaTemporada> porTorneo =
-                estadisticas.buscarPorJugadorYTemporada(id, configuracion.getTemporadaInicio());
+        List<EstadisticaTemporada> porTorneo = jugadorService.obtenerEstadisticasTemporadaActual(id);
         Map<String, Object> respuesta = new LinkedHashMap<>();
         respuesta.put("jugadorId", id);
         respuesta.put("nombre", jugador.getNombre());

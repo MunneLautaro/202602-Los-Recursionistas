@@ -3,27 +3,32 @@ package unq.losrecursionistas.backend.service.impl;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import unq.losrecursionistas.backend.controller.dto.cotizacion.CotizacionResponse;
-import unq.losrecursionistas.backend.controller.dto.cotizacion.RankingJugadorResponse;
 import unq.losrecursionistas.backend.exceptions.ExcepcionRecursoNoEncontrado;
 import unq.losrecursionistas.backend.exceptions.ExcepcionValidacion;
 import unq.losrecursionistas.backend.model.Cotizacion;
 import unq.losrecursionistas.backend.model.EstadisticaPartido;
 import unq.losrecursionistas.backend.model.Jugador;
+import unq.losrecursionistas.backend.model.RankingCotizacion;
+import unq.losrecursionistas.backend.persistence.repository.interfaces.RepositorioConfiguracionEstrategia;
 import unq.losrecursionistas.backend.persistence.repository.interfaces.RepositorioCotizacion;
 import unq.losrecursionistas.backend.persistence.repository.interfaces.RepositorioEstadisticaPartido;
 import unq.losrecursionistas.backend.persistence.repository.interfaces.RepositorioJugador;
 import unq.losrecursionistas.backend.service.interfaces.CotizacionService;
 import unq.losrecursionistas.backend.service.interfaces.EstrategiaCotizacion;
+import unq.losrecursionistas.backend.service.interfaces.MetricasNegocio;
 import unq.losrecursionistas.backend.service.interfaces.ParametrosCotizacion;
 import unq.losrecursionistas.backend.service.interfaces.ResumenRendimiento;
 
 import java.math.BigDecimal;
+import java.math.MathContext;
+import java.math.RoundingMode;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -34,34 +39,76 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Transactional
 public class CotizacionServiceImpl implements CotizacionService {
     private static final ZoneId ZONA_ARGENTINA = ZoneId.of("America/Argentina/Buenos_Aires");
+    /** Tope de puntos para el grafico: se devuelven los mas recientes dentro del rango. */
+    public static final int MAX_PUNTOS_SERIE = 500;
 
     private static final Logger log = LoggerFactory.getLogger(CotizacionServiceImpl.class);
     private final RepositorioJugador jugadores;
     private final RepositorioEstadisticaPartido estadisticas;
     private final RepositorioCotizacion cotizaciones;
     private final Map<String, EstrategiaCotizacion> estrategias;
+    private final RepositorioConfiguracionEstrategia configuracionEstrategia;
     private final String estrategiaActiva;
     private final int ventanaDias;
     private final BigDecimal valorBase;
     private final BigDecimal factorEscala;
     private final AtomicBoolean recalculoActivo = new AtomicBoolean();
+    private final MetricasNegocio metricas;
+
+    @Autowired
+    public CotizacionServiceImpl(RepositorioJugador jugadores,
+                                 RepositorioEstadisticaPartido estadisticas,
+                                 RepositorioCotizacion cotizaciones,
+                                 Map<String, EstrategiaCotizacion> estrategias,
+                                 RepositorioConfiguracionEstrategia configuracionEstrategia,
+                                 @Value("${cotizacion.estrategia.activa:PERFORMANCE_GENERAL}") String estrategiaActiva,
+                                 @Value("${cotizacion.ventana-dias:7}") int ventanaDias,
+                                 @Value("${cotizacion.valor-base:100}") BigDecimal valorBase,
+                                 @Value("${cotizacion.factor-escala:900}") BigDecimal factorEscala,
+                                 MetricasNegocio metricas) {
+        this.jugadores = jugadores;
+        this.estadisticas = estadisticas;
+        this.cotizaciones = cotizaciones;
+        this.estrategias = estrategias;
+        this.configuracionEstrategia = configuracionEstrategia;
+        this.estrategiaActiva = estrategiaActiva;
+        this.ventanaDias = ventanaDias;
+        this.valorBase = valorBase;
+        this.factorEscala = factorEscala;
+        this.metricas = metricas;
+    }
 
     public CotizacionServiceImpl(RepositorioJugador jugadores,
                                  RepositorioEstadisticaPartido estadisticas,
                                  RepositorioCotizacion cotizaciones,
                                  Map<String, EstrategiaCotizacion> estrategias,
-                                 @Value("${cotizacion.estrategia.activa:PERFORMANCE_GENERAL}") String estrategiaActiva,
-                                 @Value("${cotizacion.ventana-dias:7}") int ventanaDias,
-                                 @Value("${cotizacion.valor-base:100}") BigDecimal valorBase,
-                                 @Value("${cotizacion.factor-escala:900}") BigDecimal factorEscala) {
+                                 RepositorioConfiguracionEstrategia configuracionEstrategia,
+                                 String estrategiaActiva,
+                                 int ventanaDias,
+                                 BigDecimal valorBase,
+                                 BigDecimal factorEscala) {
+        this(jugadores, estadisticas, cotizaciones, estrategias, configuracionEstrategia, estrategiaActiva,
+                ventanaDias, valorBase, factorEscala, MetricasNegocio.SIN_REGISTRO);
+    }
+
+    public CotizacionServiceImpl(RepositorioJugador jugadores,
+                                 RepositorioEstadisticaPartido estadisticas,
+                                 RepositorioCotizacion cotizaciones,
+                                 Map<String, EstrategiaCotizacion> estrategias,
+                                 String estrategiaActiva,
+                                 int ventanaDias,
+                                 BigDecimal valorBase,
+                                 BigDecimal factorEscala) {
         this.jugadores = jugadores;
         this.estadisticas = estadisticas;
         this.cotizaciones = cotizaciones;
         this.estrategias = estrategias;
+        this.configuracionEstrategia = null;
         this.estrategiaActiva = estrategiaActiva;
         this.ventanaDias = ventanaDias;
         this.valorBase = valorBase;
         this.factorEscala = factorEscala;
+        this.metricas = MetricasNegocio.SIN_REGISTRO;
     }
 
     @Override
@@ -77,7 +124,22 @@ public class CotizacionServiceImpl implements CotizacionService {
 
     @Override
     public void recalcular(List<Jugador> jugadoresElegibles, LocalDate inicio, LocalDate fin) {
-        EstrategiaCotizacion estrategia = obtenerEstrategiaActiva();
+        long comienzo = System.nanoTime();
+        try {
+            ResultadoParcial resultado = ejecutarRecalculo(jugadoresElegibles, inicio, fin);
+            metricas.registrarRecalculo(new MetricasNegocio.ResultadoRecalculo(true,
+                    Duration.ofNanos(System.nanoTime() - comienzo), resultado.guardadas(),
+                    resultado.variacionPromedio()));
+        } catch (RuntimeException excepcion) {
+            metricas.registrarRecalculo(new MetricasNegocio.ResultadoRecalculo(false,
+                    Duration.ofNanos(System.nanoTime() - comienzo), 0, null));
+            throw excepcion;
+        }
+    }
+
+    private ResultadoParcial ejecutarRecalculo(List<Jugador> jugadoresElegibles, LocalDate inicio, LocalDate fin) {
+        String codigoEstrategia = resolverCodigoEstrategia();
+        EstrategiaCotizacion estrategia = obtenerEstrategiaActiva(codigoEstrategia);
         if (estrategia == null || valorBase == null || factorEscala == null || inicio == null
                 || fin == null || inicio.isAfter(fin)) {
             throw new IllegalStateException("La estrategia o ventana de cotizacion es invalida");
@@ -95,31 +157,56 @@ public class CotizacionServiceImpl implements CotizacionService {
         }
         Map<String, Integer> maximos = maximos(resumenes);
         ParametrosCotizacion parametros = new ParametrosCotizacion(valorBase, factorEscala, Map.of());
+        int guardadas = 0;
+        int conPrevio = 0;
+        BigDecimal sumaVariaciones = BigDecimal.ZERO;
         for (ResumenJugador item : resumenes) {
             try {
                 BigDecimal valor = estrategia.calcular(item.resumen, item.jugador.getPosicion(), maximos, parametros);
+                Cotizacion previa = cotizaciones.vigente(item.jugador.getId());
                 cotizaciones.guardar(Cotizacion.crear(item.jugador, valor, LocalDateTime.now(ZONA_ARGENTINA),
-                        estrategiaActiva, inicio, fin));
+                        codigoEstrategia, inicio, fin));
+                guardadas++;
+                if (previa != null && previa.getValor() != null && previa.getValor().signum() > 0) {
+                    sumaVariaciones = sumaVariaciones.add(valor.subtract(previa.getValor())
+                            .divide(previa.getValor(), MathContext.DECIMAL64));
+                    conPrevio++;
+                }
                 log.info("Cotización recalculada para jugador '{}' (ID: {}): ${}",
                         item.jugador.getNombre(), item.jugador.getId(), valor);
             } catch (RuntimeException ex) {
                 log.error("No se pudo calcular la cotizacion del jugador {}", item.jugador.getId(), ex);
             }
         }
-
+        BigDecimal variacionPromedio = conPrevio == 0 ? null
+                : sumaVariaciones.divide(BigDecimal.valueOf(conPrevio), MathContext.DECIMAL64)
+                .setScale(6, RoundingMode.HALF_UP);
+        return new ResultadoParcial(guardadas, variacionPromedio);
     }
 
-    private EstrategiaCotizacion obtenerEstrategiaActiva() {
-        EstrategiaCotizacion estrategia = estrategias.get(estrategiaActiva);
+    /** Cotizaciones guardadas en un recalculo y variacion promedio respecto del valor previo. */
+    private record ResultadoParcial(int guardadas, BigDecimal variacionPromedio) {
+    }
+
+    private String resolverCodigoEstrategia() {
+        if (configuracionEstrategia == null) {
+            return estrategiaActiva;
+        }
+        var configuracion = configuracionEstrategia.buscar();
+        return configuracion == null ? estrategiaActiva : configuracion.getEstrategiaActiva();
+    }
+
+    private EstrategiaCotizacion obtenerEstrategiaActiva(String codigo) {
+        EstrategiaCotizacion estrategia = estrategias.get(codigo);
         if (estrategia != null) {
             return estrategia;
         }
         return estrategias.entrySet().stream()
-                .filter(entry -> entry.getKey().equalsIgnoreCase(estrategiaActiva))
+                .filter(entry -> entry.getKey().equalsIgnoreCase(codigo))
                 .map(Map.Entry::getValue)
                 .findFirst()
                 .orElseThrow(() -> new ExcepcionValidacion(
-                        "Estrategia de cotización no encontrada: " + estrategiaActiva));
+                        "Estrategia de cotización no encontrada: " + codigo));
     }
 
     @Override
@@ -140,30 +227,37 @@ public class CotizacionServiceImpl implements CotizacionService {
 
     @Override
     @Transactional(readOnly = true)
-    public Page<CotizacionResponse> historial(Long jugadorId, LocalDate desde, LocalDate hasta,
-                                              int pagina, int tamano) {
+    public Page<Cotizacion> historial(Long jugadorId, LocalDate desde, LocalDate hasta,
+                                      int pagina, int tamano) {
         validarPagina(pagina, tamano);
+        validarRangoYJugador(jugadorId, desde, hasta);
+        var page = PageRequest.of(pagina, tamano,
+                Sort.by(Sort.Order.desc("timestampCalculo"), Sort.Order.desc("id")));
+        return cotizaciones.buscarPorJugador(jugadorId, desde, hasta, page);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Cotizacion> serie(Long jugadorId, LocalDate desde, LocalDate hasta) {
+        validarRangoYJugador(jugadorId, desde, hasta);
+        return cotizaciones.buscarSeriePorJugador(jugadorId, desde, hasta, MAX_PUNTOS_SERIE);
+    }
+
+    private void validarRangoYJugador(Long jugadorId, LocalDate desde, LocalDate hasta) {
         if (desde != null && hasta != null && desde.isAfter(hasta)) {
             throw new ExcepcionValidacion("El rango de fechas es invalido");
         }
         if (!jugadores.existe(jugadorId)) {
             throw new ExcepcionRecursoNoEncontrado("No existe el jugador con el id: " + jugadorId);
         }
-        var page = PageRequest.of(pagina, tamano,
-                Sort.by(Sort.Order.desc("timestampCalculo"), Sort.Order.desc("id")));
-        return cotizaciones.buscarPorJugador(jugadorId, desde, hasta, page)
-                .map(CotizacionResponse::desde);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Page<RankingJugadorResponse> ranking(Long ligaId, String posicion, int pagina, int tamano) {
+    public Page<RankingCotizacion> ranking(Long ligaId, String posicion, int pagina, int tamano) {
         validarPagina(pagina, tamano);
         return cotizaciones.buscarRanking(ligaId, normalizarPosicion(posicion),
-                        PageRequest.of(pagina, tamano))
-                .map(r -> new RankingJugadorResponse(r.getJugadorId(), r.getNombre(), r.getPosicion(),
-                        r.getEquipo(), r.getLiga(), r.getValorActual(), r.getValorAnterior(),
-                        r.getVariacion()));
+                PageRequest.of(pagina, tamano));
     }
 
     @Override
@@ -174,6 +268,11 @@ public class CotizacionServiceImpl implements CotizacionService {
     @Override
     public void liberarRecalculo() {
         recalculoActivo.set(false);
+    }
+
+    @Override
+    public boolean estaRecalculoActivo() {
+        return recalculoActivo.get();
     }
 
     private void validarPagina(int pagina, int tamano) {
