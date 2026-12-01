@@ -28,6 +28,17 @@ mercado:
 jwt:
   secret: ${JWT_SECRET:clave-local-de-desarrollo-de-32-bytes-minimo}
 
+logging:
+  pattern:
+    level: "%5p [%X{correlationId:-}]"
+
+auditoria:
+  log:
+    ruta: ${AUDITORIA_LOG_RUTA:logs/auditoria.log}
+    dias-retencion: ${AUDITORIA_LOG_DIAS_RETENCION:30}
+  parametros:
+    largo-maximo: ${AUDITORIA_PARAMETROS_LARGO_MAXIMO:2000}
+
 springdoc:
   show-actuator: ${SPRINGDOC_SHOW_ACTUATOR:true}
 

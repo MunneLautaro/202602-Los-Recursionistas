@@ -20,7 +20,10 @@ import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.sli
  *   Controller ─┐
  *   Scheduler  ─┼─► Service ─┬─► Persistence ─► Model
  *   Security   ─┘            └─► Adapter
- *   Configuration (puede acceder a cualquier capa para cablear la aplicación)
+ *   Configuration (puede acceder a cualquier capa salvo Auditoria para cablear la aplicación)
+ *
+ *   Auditoria ─► Model, exceptions   (sin dependencias entrantes; se activa por
+ *                                     Spring AOP y el registro de filtros servlet)
  * </pre>
  *
  * {@code model} y {@code exceptions} son transversales: cualquier capa puede usarlos.
@@ -39,6 +42,7 @@ class ArquitecturaCapasTest {
     private static final String SCHEDULER = "..backend.scheduler..";
     private static final String SECURITY = "..backend.security..";
     private static final String CONFIGURATION = "..backend.configuration..";
+    private static final String AUDITORIA = "..backend.auditoria..";
 
     @ArchTest
     static final ArchRule capasRespetanSusDependencias = layeredArchitecture()
@@ -51,8 +55,10 @@ class ArquitecturaCapasTest {
             .layer("Scheduler").definedBy(SCHEDULER)
             .layer("Security").definedBy(SECURITY)
             .layer("Configuration").definedBy(CONFIGURATION)
+            .layer("Auditoria").definedBy(AUDITORIA)
 
             .whereLayer("Controller").mayNotBeAccessedByAnyLayer()
+            .whereLayer("Auditoria").mayNotBeAccessedByAnyLayer()
             .whereLayer("Scheduler").mayNotBeAccessedByAnyLayer()
             .whereLayer("Configuration").mayNotBeAccessedByAnyLayer()
             .whereLayer("Service").mayOnlyBeAccessedByLayers(
@@ -80,6 +86,13 @@ class ArquitecturaCapasTest {
             .should().dependOnClassesThat().resideInAnyPackage(
                     CONTROLLER, SERVICE, PERSISTENCE, ADAPTER, SCHEDULER, SECURITY, CONFIGURATION)
             .because("el dominio es el núcleo y no conoce a las capas que lo usan");
+
+    @ArchTest
+    static final ArchRule laAuditoriaNoDependeDeOtrasCapas = noClasses()
+            .that().resideInAPackage(AUDITORIA)
+            .should().dependOnClassesThat().resideInAnyPackage(
+                    CONTROLLER, SERVICE, PERSISTENCE, ADAPTER, SCHEDULER, SECURITY, CONFIGURATION)
+            .because("la auditoría de web services se activa por AOP y filtros servlet, sin conocer a las capas que audita");
 
     @ArchTest
     static final ArchRule losControllersEstanEnSuCapa = classes()

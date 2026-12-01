@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Configuración de logging del backend.
+  - Log general: igual al default de Spring Boot (consola, root en INFO). El patrón de nivel
+    incluye el Correlation ID (logging.pattern.level en application.yml).
+  - Auditoría de web services: logger AUDITORIA, archivo propio en JSON de una línea por
+    evento (logging estructurado nativo de Spring Boot, formato logstash) con rotación diaria.
+-->
+<configuration>
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+    <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
+
+    <springProperty scope="context" name="AUDITORIA_LOG_RUTA" source="auditoria.log.ruta"
+                    defaultValue="logs/auditoria.log"/>
+    <springProperty scope="context" name="AUDITORIA_LOG_DIAS_RETENCION" source="auditoria.log.dias-retencion"
+                    defaultValue="30"/>
+
+    <appender name="AUDITORIA_ARCHIVO" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${AUDITORIA_LOG_RUTA}</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+            <fileNamePattern>${AUDITORIA_LOG_RUTA}.%d{yyyy-MM-dd}.log</fileNamePattern>
+            <maxHistory>${AUDITORIA_LOG_DIAS_RETENCION}</maxHistory>
+        </rollingPolicy>
+        <encoder class="org.springframework.boot.logging.logback.StructuredLogEncoder">
+            <format>logstash</format>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <logger name="AUDITORIA" level="INFO" additivity="false">
+        <appender-ref ref="AUDITORIA_ARCHIVO"/>
+    </logger>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+    </root>
+</configuration>

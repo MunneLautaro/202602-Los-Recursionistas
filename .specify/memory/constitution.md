@@ -1,8 +1,52 @@
+<!--
+Sync Impact Report (temporal; eliminar antes del commit de la enmienda)
+- Cambio de versión: 2.9.0 -> 2.10.0 (MINOR: nueva sección de requisitos no
+  funcionales, nuevo paquete de primer nivel y expansión material de los
+  Principios I y VII; no se eliminan ni redefinen reglas existentes).
+- Principios modificados:
+  - Principio I — Arquitectura en capas estricta: se agrega el paquete
+    `auditoria`, sus reglas de dependencia y el diagrama actualizado. Se
+    acota la regla de `Configuration` ("puede depender de cualquier capa")
+    para excluir `auditoria`.
+  - Principio VII — Testing obligatorio: se agrega la excepción acotada
+    `auditoria/AuditoriaWebServiceAspectoTest`. Se ajusta la redacción de la
+    excepción de observabilidad ("única excepción adicional" -> "excepción
+    adicional") para que no contradiga la nueva.
+- Secciones modificadas:
+  - Stack tecnológico: se aprueba `spring-boot-starter-aspectj`.
+  - Requisitos no funcionales > Observabilidad: se concreta el Correlation ID.
+  - Requisitos no funcionales > Auditoría: se aclara que es la auditoría
+    financiera del Principio XVI.
+- Secciones agregadas: Requisitos no funcionales > Auditoría de web services.
+- Secciones eliminadas: ninguna.
+- Plantillas (.specify/templates/*): no requieren cambios; leen la
+  constitution en tiempo de ejecución.
+- Seguimiento: `ArquitecturaCapasTest` MUST actualizarse en el mismo PR que
+  implemente la feature (Governance).
+- TODO diferidos: ninguno.
+-->
+
 # Constitution — Valoración de Mercado de Jugadores de Fútbol
 
-**Versión:** 2.9.0
+**Versión:** 2.10.0
 **Fecha de ratificación:** 2026-09-15
-**Última modificación:** 2026-11-24
+**Última modificación:** 2026-11-30
+
+**Resumen del cambio 2.10.0:** Se habilita la auditoría de web services de la
+Entrega 3 ("Loguear <timestamp, user, operación/método, parámetros,
+tiempoDeEjecución> de los servicios publicados con Spring utilizando
+Log4j/logback") y el Correlation ID pedido en el punto 5.1 del documento de
+visión. Se aprueba `spring-boot-starter-aspectj` en el stack. Se agrega al
+Principio I el paquete de primer nivel `auditoria`, sin dependencias entrantes
+y sin dependencias hacia `controller`, `service`, `persistence`, `adapter`,
+`scheduler`, `security` ni `configuration`. Se agrega el requisito no funcional
+"Auditoría de web services": logger `AUDITORIA` sobre Logback, archivo JSON
+propio con rotación diaria, enmascarado de datos sensibles y omisión de
+objetos de infraestructura e identidad. Se concreta el Correlation ID dentro de
+Observabilidad. Se amplía el Principio VII con una excepción acotada que admite
+`auditoria/AuditoriaWebServiceAspectoTest`. Esta auditoría es un registro
+técnico de invocaciones y no reemplaza la auditoría financiera del Principio
+XVI.
 
 **Resumen del cambio 2.9.0:** Se amplía la política de Observabilidad con una
 excepción acotada que habilita la feature 013. Se admiten endpoints REST
@@ -96,6 +140,11 @@ constitution, prevalece la constitution.
 - **Observabilidad backend aprobada:** `org.springframework.boot:spring-boot-starter-actuator`
   e `io.micrometer:micrometer-registry-prometheus`, ambas declaradas sin versión
   explícita y gestionadas por el plugin de Spring Boot.
+- **Auditoría de web services aprobada:**
+  `org.springframework.boot:spring-boot-starter-aspectj` (starter de AOP en
+  Spring Boot 4), declarado sin versión explícita y gestionado por el plugin de
+  Spring Boot. Su uso MUST limitarse a la auditoría de web services del paquete
+  `auditoria`.
 - **Frontend:** React 19, Vite, TypeScript, Tailwind CSS 4, react-router-dom 7.
   - Manejador de paquetes: Yarn (`.yarnrc.yml` en `/frontend`).
   - Estilos: Tailwind CSS 4 integrado vía plugin de Vite (`@tailwindcss/vite`). Los estilos específicos de componente se extraen en archivos `.styles.ts` con clases Tailwind.
@@ -136,6 +185,10 @@ responsabilidades entre ellos:
   `JwtAuthenticationEntryPoint` y `JwtAccessDeniedHandler`, filtro `JwtAuthFilter`).
 - `exceptions`: excepciones personalizadas de dominio y manejo centralizado de
   errores (`ControladorErrores`).
+- `auditoria`: contiene únicamente el aspecto de auditoría de web services, el
+  filtro de Correlation ID y las clases auxiliares que estos necesiten. Es un
+  registro técnico de invocaciones y MUST NOT usarse como reemplazo de la
+  auditoría financiera inmutable del Principio XVI.
 
 La matriz de dependencias permitidas MUST ser:
 
@@ -143,17 +196,28 @@ La matriz de dependencias permitidas MUST ser:
 Controller ─┐
 Scheduler  ─┼─► Service ─┬─► Persistence ─► Model
 Security   ─┘            └─► Adapter
+
+Auditoria ─► Model, exceptions   (sin dependencias entrantes; se activa por
+                                  Spring AOP y el registro de filtros servlet)
 ```
 
 - `Controller`, `Scheduler` y `Configuration` MUST NOT ser accedidas por ninguna
   otra capa.
+- `Auditoria` MUST NOT ser accedida por ninguna otra capa, incluida
+  `configuration`. Sus componentes se activan solo vía Spring AOP y el registro
+  de filtros servlet.
+- `Auditoria` MUST NOT depender de `controller`, `service`, `persistence`,
+  `adapter`, `scheduler`, `security` ni `configuration`. Puede usar `model`,
+  `exceptions`, Spring, SLF4J, Logback, Jackson y Jakarta.
+- El punto de corte de la auditoría MUST definirse por la anotación
+  `@RestController`, sin importar clases concretas de `controller`.
 - `Service` solo puede ser accedido por `Controller`, `Scheduler`, `Security`
   y `Configuration`.
 - `Persistence` solo puede ser accedido por `Service` y `Configuration`.
 - `Adapter` solo puede ser accedido por `Service` y `Configuration`.
 - `Security` solo puede ser accedido por `Configuration`.
-- `Configuration` puede depender de cualquier capa para cablear la aplicación,
-  y ninguna otra capa puede depender de `configuration`.
+- `Configuration` puede depender de cualquier capa salvo `auditoria` para
+  cablear la aplicación, y ninguna otra capa puede depender de `configuration`.
 - `Model` y `exceptions` son transversales: cualquier capa puede usarlos.
 - `Model` MUST NOT depender de `controller`, `service`, `persistence`, `adapter`,
   `scheduler`, `security` ni `configuration`.
@@ -171,6 +235,8 @@ Security   ─┘            └─► Adapter
   `unq.losrecursionistas.backend.(*)..`.
 - Estas reglas se verifican automaticamente con
   `backend/src/test/java/unq/losrecursionistas/backend/architecture/ArquitecturaCapasTest.java`.
+  Las reglas de `auditoria` MUST incorporarse a ese test en el mismo PR que
+  implemente la feature, según Governance.
 
 ---
 
@@ -266,7 +332,7 @@ mezclar concerns de transporte, orquestación y reglas de negocio:
   `architecture/ArquitecturaCapasTest`. Este test es la verificación ejecutable
   obligatoria de los Principios I, III, IV y V, forma parte de la suite por
   defecto y MUST ejecutarse con `./gradlew test`.
-- Se admite, como única excepción adicional, un test de integración
+- Se admite, como excepción adicional, un test de integración
   `observabilidad/ObservabilidadSeguridadTest` basado en MockMvc. Este test MUST
   verificar que `/actuator/health` es público y no muestra detalles de
   componentes; que `info`, `metrics` y `prometheus` responden 401 sin token,
@@ -275,6 +341,13 @@ mezclar concerns de transporte, orquestación y reglas de negocio:
   un riesgo de seguridad que no puede verificarse con tests de `model` ni
   `service`. Esta excepción MUST NOT interpretarse como habilitación de otros
   tests de `configuration` o `security`.
+- Se admite, como excepción acotada, el test unitario
+  `auditoria/AuditoriaWebServiceAspectoTest`, sin contexto Spring. Este test
+  MUST verificar: los campos registrados; el enmascarado de contraseñas (el
+  valor real no aparece en el log); la omisión de `UserDetails`; el usuario
+  `anonimo`; y que, ante una excepción del endpoint, se registra `ERROR` y se
+  propaga la misma excepción. Esta excepción MUST NOT interpretarse como
+  habilitación de otros tests de infraestructura.
 - **Alcance en `model`:** Mantener únicamente tests unitarios simples para métodos de negocio específicos que pertenezcan intrínsecamente al dominio/entidad (ej. cálculo de totales, cambio de estados, lógica pura de negocio). Si una clase de modelo solo contiene atributos, getters, setters y constructores generados por Lombok (`@Data`, `@Getter`, `@Setter`, `@Builder`), **NO debe tener archivo de test individual**.
 - **Remoción de tests redundantes:** **Prohibido** probar en la capa de modelo validaciones de formato de cadenas o campos de texto. **Prohibido** incluir tests redundantes, boilerplate, de contexto básico de Spring Boot, documentación de configuración o infraestructura de seguridad genérica (ej: `BackendApplicationTests`, `ValidacionInfraestructuraTest`, o clases de prueba genéricas dentro de `configuration` o `security`). Esta prohibición se aplica a tests de arquitectura genéricos o boilerplate; no incluye las reglas específicas y verificables de `ArquitecturaCapasTest`.
 - Los tests de la capa `service` MUST testear únicamente métodos y servicios reales que estén implementados en la aplicación. El alcance actual incluye: `AuthServiceTest`, `EquipoServiceTest`, `JugadorServiceTest`, `LigaServiceTest`, `SincronizacionServiceTest`, `UsuarioDetailsServiceTest` y `UsuarioServiceTest`. Los adaptadores de identidad (`UsuarioDetailsServiceImpl`) también son testeables dentro de `service`.
@@ -580,10 +653,44 @@ cambios estructurales innecesarios.
     publica, ni endpoints de monitoreo de propósito general.
   - Ningún endpoint de monitoreo ni métrica MUST exponer credenciales, tokens,
     secretos, valores de propiedades de configuración ni datos personales.
-  - Se mantienen vigentes los requisitos de logs estructurados, Correlation ID
-    por request y métricas de latencia y tasa de error.
+  - Correlation ID por request: un filtro servlet en `auditoria/`, de máxima
+    precedencia (antes de la cadena de Spring Security), MUST reutilizar el
+    header `X-Correlation-Id` entrante si tiene formato válido (solo
+    alfanuméricos y guiones, con longitud acotada) o, en caso contrario,
+    generar un UUID. Durante el request MUST guardarlo en el MDC con la clave
+    `correlationId`, MUST devolverlo en el header `X-Correlation-Id` de la
+    respuesta y MUST limpiar el MDC al terminar. El Correlation ID MUST aparecer
+    en el log de auditoría y en el log general.
+  - Se mantienen vigentes los requisitos de logs estructurados y métricas de
+    latencia y tasa de error.
 - **Auditoría:** registro inmutable de toda transacción financiera (autor,
-  detalle del cambio, timestamp, estado anterior y posterior).
+  detalle del cambio, timestamp, estado anterior y posterior), según el
+  Principio XVI.
+- **Auditoría de web services:**
+  - Toda invocación a un método de un `@RestController` MUST registrar:
+    timestamp con zona `America/Argentina/Buenos_Aires`, usuario autenticado (o
+    `anonimo`), operación (`Clase.metodo`, verbo HTTP y URI), parámetros,
+    tiempo de ejecución en milisegundos, resultado (`EXITO`, o `ERROR` con el
+    tipo de excepción) y Correlation ID.
+  - El registro MUST hacerse con SLF4J sobre Logback, en el logger dedicado
+    `AUDITORIA`, con un archivo propio (`auditoria.log`) con rotación diaria y
+    separado del log general, en formato JSON de una línea por evento. MUST
+    usarse el logging estructurado nativo de Spring Boot, sin librerías de
+    logging adicionales.
+  - Se admite `backend/src/main/resources/logback-spring.xml` como único
+    archivo de configuración adicional a `application.yml`. Los valores
+    ajustables (ruta, días de retención y largo máximo de parámetros) MUST
+    externalizarse en `application.yml`.
+  - Los parámetros sensibles MUST enmascararse como `***`: los campos
+    `contrasena`, `password`, `token` y `secret`, a cualquier profundidad. Los
+    objetos de infraestructura e identidad (`HttpServletRequest`,
+    `HttpServletResponse`, `MultipartFile`, `Authentication`, `Principal`,
+    `UserDetails`, parámetros `@AuthenticationPrincipal` y `BindingResult`)
+    MUST omitirse. El valor de retorno de los endpoints MUST NOT registrarse.
+  - Un fallo al registrar MUST NOT alterar la respuesta ni la excepción del
+    endpoint.
+  - Esta auditoría es un registro técnico de invocaciones y MUST NOT
+    reemplazar la auditoría financiera inmutable del Principio XVI.
 - **Seguridad:** validación estricta de inputs, manejo seguro de tokens de
   autenticación/autorización.
 - **Calidad de código:** todo código Java del backend, TypeScript del frontend y
