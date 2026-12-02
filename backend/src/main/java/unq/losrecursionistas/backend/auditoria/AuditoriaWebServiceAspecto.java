@@ -44,7 +44,6 @@ public class AuditoriaWebServiceAspecto {
 
     private static final String MENSAJE = "Invocacion de web service";
     private static final Logger AUDITORIA = LoggerFactory.getLogger(NOMBRE_LOGGER);
-    private static final Logger LOG = LoggerFactory.getLogger(AuditoriaWebServiceAspecto.class);
 
     private final SerializadorParametrosAuditoria serializador;
     private final ZoneId zonaHoraria;
@@ -101,7 +100,10 @@ public class AuditoriaWebServiceAspecto {
             }
             evento.log(MENSAJE);
         } catch (RuntimeException errorAuditoria) {
-            LOG.warn("No se pudo registrar la auditoria del web service {}",
+            // El logger AUDITORIA escribe solo en el archivo de auditoria; la falla se informa
+            // en el log general, con el logger de la clase obtenido solo en este caso excepcional.
+            LoggerFactory.getLogger(AuditoriaWebServiceAspecto.class).warn(
+                    "No se pudo registrar la auditoria del web service {}",
                     puntoDeUnion.getSignature(), errorAuditoria);
         }
     }

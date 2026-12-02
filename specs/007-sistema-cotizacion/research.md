@@ -17,8 +17,9 @@ estrategia con `cotizacion.estrategia.activa`.
 
 **Rationale:** elimina condicionales por estrategia, permite agregar
 implementaciones sin tocar el orquestador y hace explícito que el valor de
-configuración es el nombre del bean. Las implementaciones tendrán exactamente
-los nombres `PERFORMANCE_GENERAL` y `PERFORMANCE_POR_POSICION`.
+configuración es el nombre del bean. Los codigos son `PERFORMANCE_GENERAL` y
+`PERFORMANCE_POR_POSICION`; los beans se llaman `performanceGeneral` y
+`performancePorPosicion` (camelCase) y se comparan ignorando `_` y mayusculas.
 
 **Alternativas consideradas:** un `enum` con `switch` es simple, pero obliga a
 modificar el servicio; una factory agrega una capa innecesaria cuando Spring

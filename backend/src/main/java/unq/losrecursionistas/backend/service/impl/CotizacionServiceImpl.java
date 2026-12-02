@@ -152,16 +152,7 @@ public class CotizacionServiceImpl implements CotizacionService {
             throw new IllegalStateException("La estrategia o ventana de cotizacion es invalida");
         }
 
-        List<ResumenJugador> resumenes = new ArrayList<>();
-        for (Jugador jugador : jugadoresElegibles) {
-            if (jugador.isActivo() && jugador.getIdWhoscored() != null && jugador.getId() != null) {
-                List<EstadisticaPartido> datos =
-                        estadisticas.buscarPorJugadorYRango(jugador.getId(), inicio, fin);
-                if (!datos.isEmpty()) {
-                    resumenes.add(new ResumenJugador(jugador, resumir(datos)));
-                }
-            }
-        }
+        List<ResumenJugador> resumenes = resumirElegibles(jugadoresElegibles, inicio, fin);
         Map<String, Integer> maximos = maximos(resumenes);
         ParametrosCotizacion parametros = new ParametrosCotizacion(valorBase, factorEscala, Map.of());
         int guardadas = 0;
@@ -191,6 +182,21 @@ public class CotizacionServiceImpl implements CotizacionService {
         return new ResultadoParcial(guardadas, variacionPromedio);
     }
 
+    /** Resumen de rendimiento de los jugadores activos, vinculados a WhoScored y con datos en la ventana. */
+    private List<ResumenJugador> resumirElegibles(List<Jugador> jugadoresElegibles, LocalDate inicio, LocalDate fin) {
+        List<ResumenJugador> resumenes = new ArrayList<>();
+        for (Jugador jugador : jugadoresElegibles) {
+            if (jugador.isActivo() && jugador.getIdWhoscored() != null && jugador.getId() != null) {
+                List<EstadisticaPartido> datos =
+                        estadisticas.buscarPorJugadorYRango(jugador.getId(), inicio, fin);
+                if (!datos.isEmpty()) {
+                    resumenes.add(new ResumenJugador(jugador, resumir(datos)));
+                }
+            }
+        }
+        return resumenes;
+    }
+
     /** Cotizaciones guardadas en un recalculo y variacion promedio respecto del valor previo. */
     private record ResultadoParcial(int guardadas, BigDecimal variacionPromedio) {
     }
@@ -208,12 +214,21 @@ public class CotizacionServiceImpl implements CotizacionService {
         if (estrategia != null) {
             return estrategia;
         }
+        String buscado = normalizarCodigo(codigo);
         return estrategias.entrySet().stream()
-                .filter(entry -> entry.getKey().equalsIgnoreCase(codigo))
+                .filter(entry -> normalizarCodigo(entry.getKey()).equals(buscado))
                 .map(Map.Entry::getValue)
                 .findFirst()
                 .orElseThrow(() -> new ExcepcionValidacion(
                         "Estrategia de cotización no encontrada: " + codigo));
+    }
+
+    /**
+     * Codigo comparable con el nombre del bean: el codigo configurado y persistido
+     * ({@code PERFORMANCE_GENERAL}) equivale al bean en camelCase ({@code performanceGeneral}).
+     */
+    private static String normalizarCodigo(String codigo) {
+        return codigo == null ? "" : codigo.replace("_", "").toLowerCase(Locale.ROOT);
     }
 
     @Override

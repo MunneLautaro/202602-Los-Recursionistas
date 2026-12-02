@@ -50,7 +50,7 @@ public class MetricasNegocioMicrometer implements MetricasNegocio {
     private static final long SIN_CUSTODIO = -1L;
 
     private final Map<TipoOrden, Counter> ordenesCreadas = new EnumMap<>(TipoOrden.class);
-    private final Counter emparejamientos;
+    private final Counter contadorEmparejamientos;
     private final Counter volumenCreditos;
     private final Counter rechazosSaldo;
     private final Counter recalculosExitosos;
@@ -72,7 +72,7 @@ public class MetricasNegocioMicrometer implements MetricasNegocio {
                     .tag("tipo", tipo.name().toLowerCase(Locale.ROOT))
                     .register(registro));
         }
-        emparejamientos = Counter.builder(EMPAREJAMIENTOS)
+        contadorEmparejamientos = Counter.builder(EMPAREJAMIENTOS)
                 .description("Transacciones de mercado ejecutadas").register(registro);
         volumenCreditos = Counter.builder(VOLUMEN_CREDITOS)
                 .description("Creditos operados en transacciones de mercado").register(registro);
@@ -116,7 +116,7 @@ public class MetricasNegocioMicrometer implements MetricasNegocio {
     public void registrarEmparejamiento(BigDecimal total) {
         double monto = total == null ? 0 : total.doubleValue();
         alConfirmar(() -> {
-            emparejamientos.increment();
+            contadorEmparejamientos.increment();
             volumenCreditos.increment(monto);
         });
     }
@@ -155,7 +155,7 @@ public class MetricasNegocioMicrometer implements MetricasNegocio {
     static double tokensEnCirculacion(RepositorioTenenciaToken tenencias, RepositorioUsuario usuarios) {
         try {
             Long custodio = usuarios.idCustodio();
-            return tenencias.sumarTokensExcluyendoUsuario(custodio == null ? SIN_CUSTODIO : custodio);
+            return (double) tenencias.sumarTokensExcluyendoUsuario(custodio == null ? SIN_CUSTODIO : custodio);
         } catch (RuntimeException excepcion) {
             LOGGER.warn("No se pudieron calcular los tokens en circulacion: {}", excepcion.getMessage(), excepcion);
             return 0;

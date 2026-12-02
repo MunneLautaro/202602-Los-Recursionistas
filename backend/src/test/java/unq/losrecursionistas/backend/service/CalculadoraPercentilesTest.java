@@ -27,6 +27,17 @@ class CalculadoraPercentilesTest {
     }
 
     @Test
+    void testCuantilMayorAUnoSeAcotaAlMaximoSinSalirseDeLosBuckets() {
+        var finitos = CalculadoraPercentiles.combinar(List.of(
+                List.of(new Bucket(10, 2), new Bucket(20, 6), new Bucket(50, 10))));
+        var conInfinito = CalculadoraPercentiles.combinar(List.of(
+                List.of(new Bucket(10, 2), new Bucket(20, 6), new Bucket(INFINITO, 10))));
+
+        assertThat(finitos.percentil(1.5)).isCloseTo(50, within(1e-9));
+        assertThat(conInfinito.percentil(1.5)).isCloseTo(20, within(1e-9));
+    }
+
+    @Test
     void testPrimerBucketEmpiezaEnCero() {
         var calculadora = CalculadoraPercentiles.combinar(List.of(List.of(new Bucket(100, 10))));
 

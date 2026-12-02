@@ -158,7 +158,7 @@ class ObservabilidadServiceImplTest {
     void testDiasSinActividadDeMercadoQuedanEnCero() {
         var serie = servicio.resumenNegocio(7).serieMercado();
 
-        assertThat(serie).allSatisfy(dia -> {
+        assertThat(serie).isNotEmpty().allSatisfy(dia -> {
             assertThat(dia.ordenesCompra()).isZero();
             assertThat(dia.emparejamientos()).isZero();
             assertThat(dia.volumenCreditos()).isEqualByComparingTo("0");
