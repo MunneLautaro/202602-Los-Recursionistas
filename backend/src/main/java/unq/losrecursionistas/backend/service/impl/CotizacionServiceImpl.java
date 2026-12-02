@@ -152,16 +152,7 @@ public class CotizacionServiceImpl implements CotizacionService {
             throw new IllegalStateException("La estrategia o ventana de cotizacion es invalida");
         }
 
-        List<ResumenJugador> resumenes = new ArrayList<>();
-        for (Jugador jugador : jugadoresElegibles) {
-            if (jugador.isActivo() && jugador.getIdWhoscored() != null && jugador.getId() != null) {
-                List<EstadisticaPartido> datos =
-                        estadisticas.buscarPorJugadorYRango(jugador.getId(), inicio, fin);
-                if (!datos.isEmpty()) {
-                    resumenes.add(new ResumenJugador(jugador, resumir(datos)));
-                }
-            }
-        }
+        List<ResumenJugador> resumenes = resumirElegibles(jugadoresElegibles, inicio, fin);
         Map<String, Integer> maximos = maximos(resumenes);
         ParametrosCotizacion parametros = new ParametrosCotizacion(valorBase, factorEscala, Map.of());
         int guardadas = 0;
@@ -189,6 +180,21 @@ public class CotizacionServiceImpl implements CotizacionService {
                 : sumaVariaciones.divide(BigDecimal.valueOf(conPrevio), MathContext.DECIMAL64)
                 .setScale(6, RoundingMode.HALF_UP);
         return new ResultadoParcial(guardadas, variacionPromedio);
+    }
+
+    /** Resumen de rendimiento de los jugadores activos, vinculados a WhoScored y con datos en la ventana. */
+    private List<ResumenJugador> resumirElegibles(List<Jugador> jugadoresElegibles, LocalDate inicio, LocalDate fin) {
+        List<ResumenJugador> resumenes = new ArrayList<>();
+        for (Jugador jugador : jugadoresElegibles) {
+            if (jugador.isActivo() && jugador.getIdWhoscored() != null && jugador.getId() != null) {
+                List<EstadisticaPartido> datos =
+                        estadisticas.buscarPorJugadorYRango(jugador.getId(), inicio, fin);
+                if (!datos.isEmpty()) {
+                    resumenes.add(new ResumenJugador(jugador, resumir(datos)));
+                }
+            }
+        }
+        return resumenes;
     }
 
     /** Cotizaciones guardadas en un recalculo y variacion promedio respecto del valor previo. */
