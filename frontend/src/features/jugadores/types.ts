@@ -98,6 +98,16 @@ export interface QuotePoint {
   estrategiaUsada: string;
 }
 
+export interface QuoteComparisonPoint {
+  fecha: string;
+  valor: number;
+}
+
+export interface QuoteComparisonSeries {
+  jugadorId: number;
+  puntos: QuoteComparisonPoint[];
+}
+
 export interface Quote {
   id: number;
   jugadorId: number;
