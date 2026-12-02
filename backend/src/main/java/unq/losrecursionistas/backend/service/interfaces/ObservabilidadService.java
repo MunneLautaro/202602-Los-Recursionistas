@@ -20,6 +20,13 @@ public interface ObservabilidadService {
     /** Instantanea tecnica: salud sin detalles, requests, JVM y pool de conexiones. */
     ResumenTecnico resumenTecnico();
 
+    /**
+     * Latencias por percentiles (globales y por endpoint), SLA del ranking y cache del ranking.
+     * Los percentiles se estiman con los buckets de {@code http.server.requests} y acumulan
+     * desde el ultimo reinicio.
+     */
+    ResumenRendimiento resumenRendimiento();
+
     record ResumenNegocio(int dias, LocalDate desde, LocalDate hasta,
                           MetricasNegocio.MetricasEnVivo enVivo, Actual actual, TotalesPeriodo periodo,
                           List<ActividadDiariaMercado> serieMercado,
@@ -60,5 +67,27 @@ public interface ObservabilidadService {
     }
 
     record PoolConexiones(Double activas, Double inactivas, Double pendientes, Double maximas) {
+    }
+
+    record ResumenRendimiento(OffsetDateTime instante, RendimientoGlobal global,
+                              List<EndpointRendimiento> endpoints, SlaRanking slaRanking,
+                              CacheRanking cacheRanking) {
+    }
+
+    record RendimientoGlobal(long total, Double p50Ms, Double p95Ms, Double p99Ms,
+                             Double tasaErrorCliente, Double tasaErrorServidor) {
+    }
+
+    record EndpointRendimiento(String metodo, String uri, long cantidad, Double tasaErrorCliente,
+                               Double tasaErrorServidor, Double p50Ms, Double p95Ms, Double p99Ms) {
+    }
+
+    /** {@code cumple} es null si no hay muestras. */
+    record SlaRanking(long objetivoP95Ms, Double p95Ms, Double proporcionDentroObjetivo,
+                      Double proporcionDentroUnSegundo, long muestras, Boolean cumple) {
+    }
+
+    /** {@code tasaAciertos} es null si no hubo consultas; {@code entradas} si no hay metrica. */
+    record CacheRanking(long aciertos, long fallos, Double tasaAciertos, Double entradas) {
     }
 }

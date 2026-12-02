@@ -1,11 +1,15 @@
 package unq.losrecursionistas.backend.service.impl;
 
+import io.micrometer.core.instrument.FunctionCounter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.TimeGauge;
 import io.micrometer.core.instrument.Timer;
+import io.micrometer.core.instrument.distribution.CountAtBucket;
+import io.micrometer.core.instrument.distribution.HistogramSnapshot;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.health.actuate.endpoint.CompositeHealthDescriptor;
 import org.springframework.boot.health.actuate.endpoint.HealthDescriptor;
 import org.springframework.boot.health.actuate.endpoint.HealthEndpoint;
@@ -13,6 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import unq.losrecursionistas.backend.model.ActividadDiariaCotizacion;
 import unq.losrecursionistas.backend.model.ActividadDiariaMercado;
+import unq.losrecursionistas.backend.service.interfaces.CotizacionService;
 import unq.losrecursionistas.backend.service.interfaces.EstrategiaAdminService;
 import unq.losrecursionistas.backend.service.interfaces.MetricasNegocio;
 import unq.losrecursionistas.backend.service.interfaces.ObservabilidadService;
@@ -32,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
+import java.util.function.ToLongFunction;
 
 @Service
 public class ObservabilidadServiceImpl implements ObservabilidadService {
@@ -40,29 +46,41 @@ public class ObservabilidadServiceImpl implements ObservabilidadService {
     private static final List<String> PREFIJOS_EXCLUIDOS = List.of("/actuator", "/api/admin/observabilidad");
     private static final String TAG_AREA = "area";
     private static final String HEAP = "heap";
+    private static final String TAG_CACHE = "cache";
+    private static final String HTTP_SERVER_REQUESTS = "http.server.requests";
+    private static final String METODO_GET = "GET";
+    private static final String URI_RANKING = "/players/ranking";
+    private static final double UN_SEGUNDO_MS = 1000;
+    private static final double CUANTIL_P50 = 0.50;
+    private static final double CUANTIL_P95 = 0.95;
+    private static final double CUANTIL_P99 = 0.99;
 
     private final MetricasNegocio metricas;
     private final EstrategiaAdminService estrategias;
     private final RepositoriosObservabilidad repositorios;
     private final MeterRegistry registro;
     private final ObjectProvider<HealthEndpoint> salud;
+    private final long objetivoP95RankingMs;
     private final Clock clock;
 
     @Autowired
     public ObservabilidadServiceImpl(MetricasNegocio metricas, EstrategiaAdminService estrategias,
                                      RepositoriosObservabilidad repositorios, MeterRegistry registro,
-                                     ObjectProvider<HealthEndpoint> salud) {
-        this(metricas, estrategias, repositorios, registro, salud, Clock.system(ZONA_ARGENTINA));
+                                     ObjectProvider<HealthEndpoint> salud,
+                                     @Value("${observabilidad.sla.ranking.objetivo-p95-ms}") long objetivoP95RankingMs) {
+        this(metricas, estrategias, repositorios, registro, salud, objetivoP95RankingMs,
+                Clock.system(ZONA_ARGENTINA));
     }
 
     public ObservabilidadServiceImpl(MetricasNegocio metricas, EstrategiaAdminService estrategias,
                                      RepositoriosObservabilidad repositorios, MeterRegistry registro,
-                                     ObjectProvider<HealthEndpoint> salud, Clock clock) {
+                                     ObjectProvider<HealthEndpoint> salud, long objetivoP95RankingMs, Clock clock) {
         this.metricas = metricas;
         this.estrategias = estrategias;
         this.repositorios = repositorios;
         this.registro = registro;
         this.salud = salud;
+        this.objetivoP95RankingMs = objetivoP95RankingMs;
         this.clock = clock;
     }
 
@@ -98,6 +116,21 @@ public class ObservabilidadServiceImpl implements ObservabilidadService {
                         sumarGauges("hikaricp.connections.idle", null, null),
                         sumarGauges("hikaricp.connections.pending", null, null),
                         sumarGauges("hikaricp.connections.max", null, null)));
+    }
+
+    @Override
+    public ResumenRendimiento resumenRendimiento() {
+        Map<String, AcumuladoEndpoint> porEndpoint = agruparPorEndpoint();
+        Collection<AcumuladoEndpoint> acumulados = porEndpoint.values();
+        long total = sumar(acumulados, a -> a.cantidad);
+        CalculadoraPercentiles percentiles = calculadora(acumulados.stream().flatMap(a -> a.timers.stream()).toList());
+        RendimientoGlobal global = new RendimientoGlobal(total, percentiles.percentil(CUANTIL_P50),
+                percentiles.percentil(CUANTIL_P95), percentiles.percentil(CUANTIL_P99),
+                proporcion(sumar(acumulados, a -> a.erroresCliente), total),
+                proporcion(sumar(acumulados, a -> a.erroresServidor), total));
+        List<EndpointRendimiento> endpoints = top(acumulados).stream().map(AcumuladoEndpoint::aRendimiento).toList();
+        return new ResumenRendimiento(OffsetDateTime.now(clock), global, endpoints, slaRanking(porEndpoint),
+                cacheRanking());
     }
 
     // --- Negocio ---------------------------------------------------------------------------
@@ -183,28 +216,44 @@ public class ObservabilidadServiceImpl implements ObservabilidadService {
 
     /** Requests HTTP agrupados por metodo y URI, sin los del propio monitoreo. */
     private ResumenRequests resumenRequests() {
-        Map<String, AcumuladoEndpoint> porEndpoint = new LinkedHashMap<>();
-        for (Timer timer : registro.find("http.server.requests").timers()) {
-            String uri = timer.getId().getTag("uri");
-            if (uri == null || PREFIJOS_EXCLUIDOS.stream().anyMatch(uri::startsWith)) {
-                continue;
-            }
-            String metodo = Objects.requireNonNullElse(timer.getId().getTag("method"), "?");
-            porEndpoint.computeIfAbsent(metodo + " " + uri, clave -> new AcumuladoEndpoint(metodo, uri))
-                    .sumar(timer.count(), timer.totalTime(TimeUnit.MILLISECONDS), timer.getId().getTag("outcome"));
-        }
-        Collection<AcumuladoEndpoint> acumulados = porEndpoint.values();
-        long total = acumulados.stream().mapToLong(a -> a.cantidad).sum();
+        Collection<AcumuladoEndpoint> acumulados = agruparPorEndpoint().values();
+        long total = sumar(acumulados, a -> a.cantidad);
         double tiempoTotal = acumulados.stream().mapToDouble(a -> a.tiempoTotalMs).sum();
-        long erroresCliente = acumulados.stream().mapToLong(a -> a.erroresCliente).sum();
-        long erroresServidor = acumulados.stream().mapToLong(a -> a.erroresServidor).sum();
-        List<EndpointRequests> top = acumulados.stream()
+        List<EndpointRequests> top = top(acumulados).stream().map(AcumuladoEndpoint::aEndpoint).toList();
+        return new ResumenRequests(total, proporcion(tiempoTotal, total),
+                proporcion(sumar(acumulados, a -> a.erroresCliente), total),
+                proporcion(sumar(acumulados, a -> a.erroresServidor), total), top);
+    }
+
+    /**
+     * Agrupa los timers de {@code http.server.requests} por metodo y URI (todos los status de un
+     * endpoint quedan juntos), excluyendo los del propio monitoreo.
+     */
+    private Map<String, AcumuladoEndpoint> agruparPorEndpoint() {
+        Map<String, AcumuladoEndpoint> porEndpoint = new LinkedHashMap<>();
+        for (Timer timer : registro.find(HTTP_SERVER_REQUESTS).timers()) {
+            String uri = timer.getId().getTag("uri");
+            if (uri != null && PREFIJOS_EXCLUIDOS.stream().noneMatch(uri::startsWith)) {
+                String metodo = Objects.requireNonNullElse(timer.getId().getTag("method"), "?");
+                porEndpoint.computeIfAbsent(clave(metodo, uri), c -> new AcumuladoEndpoint(metodo, uri)).sumar(timer);
+            }
+        }
+        return porEndpoint;
+    }
+
+    private static String clave(String metodo, String uri) {
+        return metodo + " " + uri;
+    }
+
+    private static List<AcumuladoEndpoint> top(Collection<AcumuladoEndpoint> acumulados) {
+        return acumulados.stream()
                 .sorted(Comparator.comparingLong((AcumuladoEndpoint a) -> a.cantidad).reversed())
                 .limit(MAXIMO_ENDPOINTS)
-                .map(AcumuladoEndpoint::aEndpoint)
                 .toList();
-        return new ResumenRequests(total, proporcion(tiempoTotal, total), proporcion(erroresCliente, total),
-                proporcion(erroresServidor, total), top);
+    }
+
+    private static long sumar(Collection<AcumuladoEndpoint> acumulados, ToLongFunction<AcumuladoEndpoint> campo) {
+        return acumulados.stream().mapToLong(campo).sum();
     }
 
     /** Suma los gauges con ese nombre (y etiqueta opcional); null si no existe ninguno. */
@@ -231,10 +280,69 @@ public class ObservabilidadServiceImpl implements ObservabilidadService {
         return total == 0 ? null : parte / total;
     }
 
+    // --- Rendimiento -----------------------------------------------------------------------
+
+    /**
+     * SLA del ranking: se cumple si el p95 no supera el objetivo, es decir, si al menos el 95 %
+     * de las muestras quedo dentro del objetivo. Combina todos los status del endpoint.
+     */
+    private SlaRanking slaRanking(Map<String, AcumuladoEndpoint> porEndpoint) {
+        AcumuladoEndpoint ranking = porEndpoint.get(clave(METODO_GET, URI_RANKING));
+        CalculadoraPercentiles calculadora = ranking == null
+                ? CalculadoraPercentiles.combinar(List.of()) : ranking.calculadora();
+        Double dentroObjetivo = calculadora.proporcionHasta(objetivoP95RankingMs);
+        Boolean cumple = null;
+        if (dentroObjetivo != null) {
+            cumple = dentroObjetivo >= CUANTIL_P95;
+        }
+        return new SlaRanking(objetivoP95RankingMs, calculadora.percentil(CUANTIL_P95), dentroObjetivo,
+                calculadora.proporcionHasta(UN_SEGUNDO_MS), calculadora.muestras(), cumple);
+    }
+
+    /** Estadisticas de la cache del ranking que publica el binder de Caffeine. */
+    private CacheRanking cacheRanking() {
+        long aciertos = consultasCacheRanking("hit");
+        long fallos = consultasCacheRanking("miss");
+        return new CacheRanking(aciertos, fallos, proporcion(aciertos, aciertos + fallos),
+                sumarGauges("cache.size", TAG_CACHE, CotizacionService.CACHE_RANKING));
+    }
+
+    private long consultasCacheRanking(String resultado) {
+        return Math.round(registro.find("cache.gets")
+                .tag(TAG_CACHE, CotizacionService.CACHE_RANKING)
+                .tag("result", resultado)
+                .functionCounters().stream()
+                .mapToDouble(FunctionCounter::count)
+                .sum());
+    }
+
+    /**
+     * Buckets del histograma del timer en milisegundos, mas un bucket {@code +Infinity} con el
+     * total. Vacio si el timer no publica histograma.
+     */
+    private static List<CalculadoraPercentiles.Bucket> buckets(Timer timer) {
+        HistogramSnapshot snapshot = timer.takeSnapshot();
+        CountAtBucket[] conteos = snapshot.histogramCounts();
+        if (conteos.length == 0) {
+            return List.of();
+        }
+        List<CalculadoraPercentiles.Bucket> buckets = new ArrayList<>(conteos.length + 1);
+        for (CountAtBucket conteo : conteos) {
+            buckets.add(new CalculadoraPercentiles.Bucket(conteo.bucket(TimeUnit.MILLISECONDS), conteo.count()));
+        }
+        buckets.add(new CalculadoraPercentiles.Bucket(Double.POSITIVE_INFINITY, snapshot.count()));
+        return buckets;
+    }
+
+    private static CalculadoraPercentiles calculadora(Collection<Timer> timers) {
+        return CalculadoraPercentiles.combinar(timers.stream().map(ObservabilidadServiceImpl::buckets).toList());
+    }
+
     /** Acumulador mutable de un endpoint mientras se recorren los timers. */
     private static final class AcumuladoEndpoint {
         private final String metodo;
         private final String uri;
+        private final List<Timer> timers = new ArrayList<>();
         private long cantidad;
         private double tiempoTotalMs;
         private long erroresCliente;
@@ -245,9 +353,12 @@ public class ObservabilidadServiceImpl implements ObservabilidadService {
             this.uri = uri;
         }
 
-        private void sumar(long cantidadTimer, double tiempoMs, String outcome) {
+        private void sumar(Timer timer) {
+            long cantidadTimer = timer.count();
+            String outcome = timer.getId().getTag("outcome");
+            timers.add(timer);
             cantidad += cantidadTimer;
-            tiempoTotalMs += tiempoMs;
+            tiempoTotalMs += timer.totalTime(TimeUnit.MILLISECONDS);
             if ("CLIENT_ERROR".equals(outcome)) {
                 erroresCliente += cantidadTimer;
             } else if ("SERVER_ERROR".equals(outcome)) {
@@ -255,9 +366,21 @@ public class ObservabilidadServiceImpl implements ObservabilidadService {
             }
         }
 
+        /** Percentiles del endpoint sumando los buckets de todos sus status. */
+        private CalculadoraPercentiles calculadora() {
+            return ObservabilidadServiceImpl.calculadora(timers);
+        }
+
         private EndpointRequests aEndpoint() {
             return new EndpointRequests(metodo, uri, cantidad, erroresCliente, erroresServidor,
                     proporcion(tiempoTotalMs, cantidad));
+        }
+
+        private EndpointRendimiento aRendimiento() {
+            CalculadoraPercentiles percentiles = calculadora();
+            return new EndpointRendimiento(metodo, uri, cantidad, proporcion(erroresCliente, cantidad),
+                    proporcion(erroresServidor, cantidad), percentiles.percentil(CUANTIL_P50),
+                    percentiles.percentil(CUANTIL_P95), percentiles.percentil(CUANTIL_P99));
         }
     }
 }
