@@ -126,8 +126,8 @@ public class ObservabilidadServiceImpl implements ObservabilidadService {
         CalculadoraPercentiles percentiles = calculadora(acumulados.stream().flatMap(a -> a.timers.stream()).toList());
         RendimientoGlobal global = new RendimientoGlobal(total, percentiles.percentil(CUANTIL_P50),
                 percentiles.percentil(CUANTIL_P95), percentiles.percentil(CUANTIL_P99),
-                proporcion(sumar(acumulados, a -> a.erroresCliente), total),
-                proporcion(sumar(acumulados, a -> a.erroresServidor), total));
+                proporcion((double) sumar(acumulados, a -> a.erroresCliente), total),
+                proporcion((double) sumar(acumulados, a -> a.erroresServidor), total));
         List<EndpointRendimiento> endpoints = top(acumulados).stream().map(AcumuladoEndpoint::aRendimiento).toList();
         return new ResumenRendimiento(OffsetDateTime.now(clock), global, endpoints, slaRanking(porEndpoint),
                 cacheRanking());
@@ -202,7 +202,7 @@ public class ObservabilidadServiceImpl implements ObservabilidadService {
         }
         HealthDescriptor descriptor = endpoint.health();
         List<ComponenteSalud> componentes = new ArrayList<>();
-        if (descriptor instanceof CompositeHealthDescriptor compuesto && compuesto.getComponents() != null) {
+        if (descriptor instanceof CompositeHealthDescriptor compuesto) {
             compuesto.getComponents().forEach((nombre, componente) ->
                     componentes.add(new ComponenteSalud(nombre, codigoEstado(componente))));
         }
@@ -221,8 +221,8 @@ public class ObservabilidadServiceImpl implements ObservabilidadService {
         double tiempoTotal = acumulados.stream().mapToDouble(a -> a.tiempoTotalMs).sum();
         List<EndpointRequests> top = top(acumulados).stream().map(AcumuladoEndpoint::aEndpoint).toList();
         return new ResumenRequests(total, proporcion(tiempoTotal, total),
-                proporcion(sumar(acumulados, a -> a.erroresCliente), total),
-                proporcion(sumar(acumulados, a -> a.erroresServidor), total), top);
+                proporcion((double) sumar(acumulados, a -> a.erroresCliente), total),
+                proporcion((double) sumar(acumulados, a -> a.erroresServidor), total), top);
     }
 
     /**
@@ -290,7 +290,7 @@ public class ObservabilidadServiceImpl implements ObservabilidadService {
         AcumuladoEndpoint ranking = porEndpoint.get(clave(METODO_GET, URI_RANKING));
         CalculadoraPercentiles calculadora = ranking == null
                 ? CalculadoraPercentiles.combinar(List.of()) : ranking.calculadora();
-        Double dentroObjetivo = calculadora.proporcionHasta(objetivoP95RankingMs);
+        Double dentroObjetivo = calculadora.proporcionHasta((double) objetivoP95RankingMs);
         Boolean cumple = null;
         if (dentroObjetivo != null) {
             cumple = dentroObjetivo >= CUANTIL_P95;
@@ -303,7 +303,7 @@ public class ObservabilidadServiceImpl implements ObservabilidadService {
     private CacheRanking cacheRanking() {
         long aciertos = consultasCacheRanking("hit");
         long fallos = consultasCacheRanking("miss");
-        return new CacheRanking(aciertos, fallos, proporcion(aciertos, aciertos + fallos),
+        return new CacheRanking(aciertos, fallos, proporcion((double) aciertos, aciertos + fallos),
                 sumarGauges("cache.size", TAG_CACHE, CotizacionService.CACHE_RANKING));
     }
 
@@ -330,7 +330,7 @@ public class ObservabilidadServiceImpl implements ObservabilidadService {
         for (CountAtBucket conteo : conteos) {
             buckets.add(new CalculadoraPercentiles.Bucket(conteo.bucket(TimeUnit.MILLISECONDS), conteo.count()));
         }
-        buckets.add(new CalculadoraPercentiles.Bucket(Double.POSITIVE_INFINITY, snapshot.count()));
+        buckets.add(new CalculadoraPercentiles.Bucket(Double.POSITIVE_INFINITY, (double) snapshot.count()));
         return buckets;
     }
 
@@ -378,8 +378,8 @@ public class ObservabilidadServiceImpl implements ObservabilidadService {
 
         private EndpointRendimiento aRendimiento() {
             CalculadoraPercentiles percentiles = calculadora();
-            return new EndpointRendimiento(metodo, uri, cantidad, proporcion(erroresCliente, cantidad),
-                    proporcion(erroresServidor, cantidad), percentiles.percentil(CUANTIL_P50),
+            return new EndpointRendimiento(metodo, uri, cantidad, proporcion((double) erroresCliente, cantidad),
+                    proporcion((double) erroresServidor, cantidad), percentiles.percentil(CUANTIL_P50),
                     percentiles.percentil(CUANTIL_P95), percentiles.percentil(CUANTIL_P99));
         }
     }
