@@ -34,50 +34,58 @@ public interface CotizacionDAOSQL extends JpaRepository<Cotizacion, Long> {
                                                      @Param("hasta") java.time.LocalDateTime hasta,
                                                      Pageable limite);
 
-    @Query(value = """
-            WITH cotizaciones_ordenadas AS (
-                SELECT c.*, ROW_NUMBER() OVER (
-                    PARTITION BY c.jugador_id
-                    ORDER BY c.timestamp_calculo DESC, c.id DESC
-                ) AS fila
+    /**
+     * Jugadores del ranking: los que tienen cotizacion vigente (la ultima por
+     * {@code timestamp_calculo DESC, id DESC}, igual que el mercado) calculada con la
+     * estrategia indicada. El LATERAL lee una entrada del indice
+     * {@code idx_cotizacion_jugador_timestamp_id} por jugador en lugar de numerar toda la
+     * tabla. Lo comparten la consulta y su conteo para que cuenten los mismos jugadores.
+     */
+    String RANKING_DESDE = """
+            FROM jugadores j
+            JOIN equipos e ON e.id = j.equipo_id
+            LEFT JOIN ligas l ON l.id = e.liga_id
+            JOIN LATERAL (
+                SELECT c.valor, c.estrategia_usada
                 FROM cotizaciones c
-            )
+                WHERE c.jugador_id = j.id
+                ORDER BY c.timestamp_calculo DESC, c.id DESC
+                LIMIT 1
+            ) actual ON actual.estrategia_usada = :estrategia
+            """;
+
+    String RANKING_FILTROS = """
+            WHERE (:ligaId IS NULL OR l.id = :ligaId)
+              AND (:posicion IS NULL OR
+                   LOWER(REPLACE(REPLACE(REPLACE(
+                       TRANSLATE(COALESCE(j.posicion, ''), 'ÁÉÍÓÚÜÑáéíóúüñ',
+                                   'AEIOUUNaeiouun'), ' ', ''), '-', ''), '_', ''))
+                   = :posicion)
+            """;
+
+
+    @Query(value = """
             SELECT j.id AS jugadorId, j.nombre AS nombre, j.posicion AS posicion,
                    e.nombre AS equipo, l.nombre AS liga,
                    actual.valor AS valorActual, anterior.valor AS valorAnterior,
                    CASE WHEN anterior.valor IS NULL THEN NULL
                         ELSE ABS(actual.valor - anterior.valor) END AS variacion
-            FROM jugadores j
-            JOIN equipos e ON e.id = j.equipo_id
-            LEFT JOIN ligas l ON l.id = e.liga_id
-            JOIN cotizaciones_ordenadas actual
-              ON actual.jugador_id = j.id AND actual.fila = 1
-            LEFT JOIN cotizaciones_ordenadas anterior
-              ON anterior.jugador_id = j.id AND anterior.fila = 2
-            WHERE (:ligaId IS NULL OR l.id = :ligaId)
-              AND (:posicion IS NULL OR
-                   LOWER(REPLACE(REPLACE(REPLACE(
-                       TRANSLATE(COALESCE(j.posicion, ''), 'ÁÉÍÓÚÜÑáéíóúüñ',
-                                   'AEIOUUNaeiouun'), ' ', ''), '-', ''), '_', ''))
-                   = :posicion)
+            """ + RANKING_DESDE + """
+            LEFT JOIN LATERAL (
+                SELECT c.valor
+                FROM cotizaciones c
+                WHERE c.jugador_id = j.id
+                ORDER BY c.timestamp_calculo DESC, c.id DESC
+                OFFSET 1 LIMIT 1
+            ) anterior ON TRUE
+            """ + RANKING_FILTROS + """
             ORDER BY actual.valor DESC, j.id ASC
             """,
-            countQuery = """
-            SELECT COUNT(*)
-            FROM jugadores j
-            JOIN equipos e ON e.id = j.equipo_id
-            LEFT JOIN ligas l ON l.id = e.liga_id
-            WHERE (:ligaId IS NULL OR l.id = :ligaId)
-              AND (:posicion IS NULL OR
-                   LOWER(REPLACE(REPLACE(REPLACE(
-                       TRANSLATE(COALESCE(j.posicion, ''), 'ÁÉÍÓÚÜÑáéíóúüñ',
-                                   'AEIOUUNaeiouun'), ' ', ''), '-', ''), '_', ''))
-                   = :posicion)
-              AND EXISTS (SELECT 1 FROM cotizaciones c WHERE c.jugador_id = j.id)
-            """,
+            countQuery = "SELECT COUNT(*) " + RANKING_DESDE + RANKING_FILTROS,
             nativeQuery = true)
     Page<RankingProyeccion> buscarRanking(@Param("ligaId") Long ligaId,
                                           @Param("posicion") String posicion,
+                                          @Param("estrategia") String estrategia,
                                           Pageable pageable);
 
     /**

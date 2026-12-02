@@ -19,6 +19,11 @@ spring:
         format_sql: ${SPRING_JPA_PROPERTIES_HIBERNATE_FORMAT_SQL:true}
         jdbc:
           time_zone: ${SPRING_JPA_PROPERTIES_HIBERNATE_JDBC_TIME_ZONE:America/Argentina/Buenos_Aires}
+  cache:
+    type: caffeine
+    cache-names: ranking
+    caffeine:
+      spec: ${CACHE_CAFFEINE_SPEC:maximumSize=500,expireAfterWrite=10m,recordStats}
 
 mercado:
   zona-horaria: ${MERCADO_ZONA_HORARIA:America/Argentina/Buenos_Aires}
