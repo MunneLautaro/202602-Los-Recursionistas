@@ -13,6 +13,7 @@ import { MercadoPage } from "../pages/MercadoPage"
 import { CuentaPage } from "../pages/CuentaPage"
 import { EquiposPage } from "../pages/EquiposPage"
 import { CuentaOrdenesPage, CuentaTokensPage, CuentaTransaccionesPage } from "../pages/AccountDataPages"
+import { ComparadorPage } from "../pages/ComparadorPage"
 
 export const AppRouter: React.FC = () => {
   return (
@@ -24,6 +25,7 @@ export const AppRouter: React.FC = () => {
         <Route path="/jugadores" element={<JugadoresPage />} />
         <Route path="/equipos" element={<EquiposPage />} />
         <Route path="/ranking" element={<RankingPage />} />
+        <Route path="/comparador" element={<ComparadorPage />} />
         <Route path="/mercado" element={<MercadoPage />} />
         <Route path="/mercado/operar" element={<ProtectedRoute><MercadoPage /></ProtectedRoute>} />
         <Route path="/cuenta" element={<ProtectedRoute><CuentaPage /></ProtectedRoute>} />
