@@ -1,0 +1,23 @@
+TAG ENTREGA-3.0
+
+NEW FEATURES
+* Gestion administrativa de la estrategia de cotizacion, con persistencia,
+  auditoria de cambios y nombres legibles en el historial.
+* Endpoints de salud, informacion y metricas tecnicas con Spring Boot Actuator
+  y exposicion Prometheus.
+* Panel administrativo de observabilidad con metricas de negocio, metricas
+  tecnicas y graficos historicos.
+* Auditoria de invocaciones de servicios web con Correlation ID y rotacion
+  diaria de logs.
+* Optimizacion y cache del ranking, con metricas avanzadas de rendimiento.
+* Comparacion de cotizaciones disponible en el backend y en la interfaz.
+
+NOTES
+* Las metricas en vivo se reinician al reiniciar el backend; los graficos
+  historicos se calculan a partir de datos persistidos.
+* Los endpoints de Actuator, salvo health, requieren acceso de administrador.
+* La entrega expone metricas para Prometheus, pero no incluye desplegar
+  Prometheus ni Grafana.
+
+KNOWN ISSUES
+* No se informaron issues conocidos al preparar esta entrega.
