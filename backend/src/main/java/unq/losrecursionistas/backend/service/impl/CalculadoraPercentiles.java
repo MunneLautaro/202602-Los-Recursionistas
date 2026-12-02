@@ -54,15 +54,17 @@ public final class CalculadoraPercentiles {
 
     /**
      * Valor estimado del cuantil indicado, entre 0 (exclusivo) y 1; null si no hay muestras.
+     * Un cuantil mayor a 1 se acota a 1.
      */
     public Double percentil(double cuantil) {
         double total = total();
         if (total <= 0) {
             return null;
         }
-        double rango = cuantil * total;
+        double rango = Math.min(cuantil, 1) * total;
+        int ultimo = conteos.length - 1;
         int indice = 0;
-        while (conteos[indice] < rango) {
+        while (indice < ultimo && conteos[indice] < rango) {
             indice++;
         }
         if (Double.isInfinite(limites[indice])) {

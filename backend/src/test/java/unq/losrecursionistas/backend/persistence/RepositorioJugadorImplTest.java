@@ -18,7 +18,9 @@ class RepositorioJugadorImplTest {
         JugadorDAOSQL dao = mock(JugadorDAOSQL.class);
         when(dao.findById(999L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> new RepositorioJugadorImpl(dao).obtenerJugadorPorId(999L))
+        RepositorioJugadorImpl repositorio = new RepositorioJugadorImpl(dao);
+
+        assertThatThrownBy(() -> repositorio.obtenerJugadorPorId(999L))
                 .isInstanceOf(ExcepcionRecursoNoEncontrado.class)
                 .hasMessage("No existe el jugador con el id: 999");
     }

@@ -34,6 +34,7 @@ public class ControladorErrores extends ResponseEntityExceptionHandler {
 
 	private static final Logger log = LoggerFactory.getLogger(ControladorErrores.class);
 	private static final String MENSAJE_ERROR_INTERNO = "Ocurrio un error inesperado";
+	private static final String MENSAJE_VALIDACION = "La solicitud no supera las validaciones";
 
 
 
@@ -83,7 +84,7 @@ public class ControladorErrores extends ResponseEntityExceptionHandler {
 		String detalle = excepcion.getConstraintViolations().stream()
 				.map(ControladorErrores::describir)
 				.collect(Collectors.joining("; "));
-		return respuesta(HttpStatus.BAD_REQUEST, "La solicitud no supera las validaciones",
+		return respuesta(HttpStatus.BAD_REQUEST, MENSAJE_VALIDACION,
 				detalle.isBlank() ? excepcion.getMessage() : detalle);
 	}
 
@@ -125,7 +126,7 @@ public class ControladorErrores extends ResponseEntityExceptionHandler {
 					.map(MessageSourceResolvable::getDefaultMessage)
 					.collect(Collectors.joining("; "));
 		}
-		return respuesta(status, headers, "La solicitud no supera las validaciones", detalle);
+		return respuesta(status, headers, MENSAJE_VALIDACION, detalle);
 	}
 
 	@Override
@@ -137,7 +138,7 @@ public class ControladorErrores extends ResponseEntityExceptionHandler {
 						.map(error -> resultado.getMethodParameter().getParameterName() + ": "
 								+ error.getDefaultMessage()))
 				.collect(Collectors.joining("; "));
-		return respuesta(status, headers, "La solicitud no supera las validaciones", detalle);
+		return respuesta(status, headers, MENSAJE_VALIDACION, detalle);
 	}
 
 

@@ -122,8 +122,10 @@ módulo conozca detalles de ingesta o scraping.
 - `CotizacionServiceImpl` recibe `Map<String, EstrategiaCotizacion>` y obtiene
   la clave activa desde `cotizacion.estrategia.activa`. Se validará que exista
   y sea utilizable antes de persistir; no habrá `switch`.
-- Las implementaciones se registran como `@Component("PERFORMANCE_GENERAL")`
-  y `@Component("PERFORMANCE_POR_POSICION")`.
+- Las implementaciones se registran como `@Component("performanceGeneral")`
+  y `@Component("performancePorPosicion")` (convencion camelCase de SonarCloud,
+  regla S6830). El servicio resuelve los codigos `PERFORMANCE_GENERAL` y
+  `PERFORMANCE_POR_POSICION` contra esos nombres ignorando `_` y mayusculas.
 - Antes de delegar, el servicio agrega estadísticas por jugador y calcula
   máximos por métrica; las estrategias son puras y no acceden a DB.
 - Se creará `AsyncCotizacionConfiguration` separado del executor de ingesta:
