@@ -1,6 +1,7 @@
 package unq.losrecursionistas.backend.service.impl;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import unq.losrecursionistas.backend.exceptions.ExcepcionEstrategiaEnRecalculo;
@@ -51,6 +52,7 @@ public class EstrategiaAdminServiceImpl implements EstrategiaAdminService {
 
     @Override
     @Transactional
+    @CacheEvict(cacheNames = CotizacionService.CACHE_RANKING, allEntries = true)
     public ResultadoCambioEstrategia cambiar(String estrategia, Usuario usuarioAdmin) {
         if (usuarioAdmin == null || !usuarioAdmin.getAutoridades().contains("ROLE_ADMIN")) {
             throw new ExcepcionValidacion("El usuario no tiene permisos de administrador");

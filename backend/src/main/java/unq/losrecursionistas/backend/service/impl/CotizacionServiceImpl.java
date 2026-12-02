@@ -4,6 +4,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -111,18 +113,23 @@ public class CotizacionServiceImpl implements CotizacionService {
         this.metricas = MetricasNegocio.SIN_REGISTRO;
     }
 
+    // Las anotaciones de cache no aplican a llamadas internas (no pasan por el proxy):
+    // cada punto de entrada publico invalida el ranking por su cuenta.
     @Override
+    @CacheEvict(cacheNames = CACHE_RANKING, allEntries = true)
     public void recalcular() {
         LocalDate fin = LocalDate.now(ZONA_ARGENTINA);
         recalcular(jugadores.obtenerJugadoresActivos(), fin.minusDays(ventanaDias), fin);
     }
 
     @Override
+    @CacheEvict(cacheNames = CACHE_RANKING, allEntries = true)
     public void recalcular(LocalDate inicio, LocalDate fin) {
         recalcular(jugadores.obtenerJugadoresActivos(), inicio, fin);
     }
 
     @Override
+    @CacheEvict(cacheNames = CACHE_RANKING, allEntries = true)
     public void recalcular(List<Jugador> jugadoresElegibles, LocalDate inicio, LocalDate fin) {
         long comienzo = System.nanoTime();
         try {
@@ -210,6 +217,7 @@ public class CotizacionServiceImpl implements CotizacionService {
     }
 
     @Override
+    @CacheEvict(cacheNames = CACHE_RANKING, allEntries = true)
     public void asegurarCotizacionInicial(Jugador jugador) {
         if (jugador == null || !jugador.isActivo() || jugador.getId() == null) {
             return;
@@ -252,8 +260,14 @@ public class CotizacionServiceImpl implements CotizacionService {
         }
     }
 
+    /**
+     * La clave de cache son los parametros y no incluye la estrategia activa (evita leerla en
+     * cada consulta): el cambio de estrategia invalida toda la cache. Las excepciones de
+     * validacion no se cachean.
+     */
     @Override
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = CACHE_RANKING)
     public Page<RankingCotizacion> ranking(Long ligaId, String posicion, int pagina, int tamano) {
         validarPagina(pagina, tamano);
         return cotizaciones.buscarRanking(ligaId, normalizarPosicion(posicion),
