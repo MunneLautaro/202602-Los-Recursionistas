@@ -17,7 +17,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 
-import java.util.LinkedHashSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -116,7 +116,7 @@ class ControladorErroresTest {
 
     @Test
     void describeLasRestriccionesVioladasConElUltimoTramoDeLaRuta() {
-        Set<ConstraintViolation<?>> violaciones = new LinkedHashSet<>();
+        Set<ConstraintViolation<?>> violaciones = new HashSet<>();
         violaciones.add(violacion("recargar.request.monto", "debe ser positivo"));
         violaciones.add(violacion("dias", "debe ser 7, 30 o 90"));
 
@@ -124,7 +124,9 @@ class ControladorErroresTest {
 
         assertThat(respuesta.getStatusCode().value()).isEqualTo(400);
         assertThat(cuerpo(respuesta).mensaje()).isEqualTo("La solicitud no supera las validaciones");
-        assertThat(cuerpo(respuesta).detalle()).isEqualTo("monto: debe ser positivo; dias: debe ser 7, 30 o 90");
+        // ConstraintViolationException copia las violaciones a un HashSet: el orden no esta garantizado.
+        assertThat(cuerpo(respuesta).detalle().split("; "))
+                .containsExactlyInAnyOrder("monto: debe ser positivo", "dias: debe ser 7, 30 o 90");
     }
 
     @Test
