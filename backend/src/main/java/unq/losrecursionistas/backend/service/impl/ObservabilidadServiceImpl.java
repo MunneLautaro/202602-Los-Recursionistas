@@ -211,7 +211,7 @@ public class ObservabilidadServiceImpl implements ObservabilidadService {
     }
 
     private static String codigoEstado(HealthDescriptor descriptor) {
-        return descriptor == null || descriptor.getStatus() == null ? "UNKNOWN" : descriptor.getStatus().getCode();
+        return descriptor == null ? "UNKNOWN" : descriptor.getStatus().getCode();
     }
 
     /** Requests HTTP agrupados por metodo y URI, sin los del propio monitoreo. */

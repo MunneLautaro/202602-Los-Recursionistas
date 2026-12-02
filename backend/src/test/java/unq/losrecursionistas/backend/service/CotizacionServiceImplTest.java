@@ -255,16 +255,20 @@ class CotizacionServiceImplTest {
         var servicio = nuevoServicio();
         var desde = LocalDate.of(2026, 11, 1);
         var hasta = LocalDate.of(2026, 11, 30);
+        var unJugador = List.of(1L);
+        var cuatroJugadores = List.of(1L, 2L, 3L, 4L);
+        var jugadoresDuplicados = List.of(1L, 1L);
+        var jugadorNulo = java.util.Arrays.asList(1L, null);
 
-        assertThatThrownBy(() -> servicio.compararSeries(List.of(1L), desde, hasta))
+        assertThatThrownBy(() -> servicio.compararSeries(unJugador, desde, hasta))
                 .isInstanceOf(ExcepcionValidacion.class);
-        assertThatThrownBy(() -> servicio.compararSeries(List.of(1L, 2L, 3L, 4L), desde, hasta))
+        assertThatThrownBy(() -> servicio.compararSeries(cuatroJugadores, desde, hasta))
                 .isInstanceOf(ExcepcionValidacion.class);
-        assertThatThrownBy(() -> servicio.compararSeries(List.of(1L, 1L), desde, hasta))
+        assertThatThrownBy(() -> servicio.compararSeries(jugadoresDuplicados, desde, hasta))
                 .isInstanceOf(ExcepcionValidacion.class);
         assertThatThrownBy(() -> servicio.compararSeries(null, desde, hasta))
                 .isInstanceOf(ExcepcionValidacion.class);
-        assertThatThrownBy(() -> servicio.compararSeries(java.util.Arrays.asList(1L, null), desde, hasta))
+        assertThatThrownBy(() -> servicio.compararSeries(jugadorNulo, desde, hasta))
                 .isInstanceOf(ExcepcionValidacion.class);
         verifyNoInteractions(jugadores, cotizaciones);
     }
@@ -274,14 +278,15 @@ class CotizacionServiceImplTest {
         var servicio = nuevoServicio();
         var desde = LocalDate.of(2026, 1, 1);
         var hasta = LocalDate.of(2026, 4, 1);
+        var idsJugadores = List.of(1L, 2L);
 
-        assertThatThrownBy(() -> servicio.compararSeries(List.of(1L, 2L), desde, hasta))
+        assertThatThrownBy(() -> servicio.compararSeries(idsJugadores, desde, hasta))
                 .isInstanceOf(ExcepcionValidacion.class);
-        assertThatThrownBy(() -> servicio.compararSeries(List.of(1L, 2L), hasta, desde))
+        assertThatThrownBy(() -> servicio.compararSeries(idsJugadores, hasta, desde))
                 .isInstanceOf(ExcepcionValidacion.class);
-        assertThatThrownBy(() -> servicio.compararSeries(List.of(1L, 2L), null, hasta))
+        assertThatThrownBy(() -> servicio.compararSeries(idsJugadores, null, hasta))
                 .isInstanceOf(ExcepcionValidacion.class);
-        assertThatThrownBy(() -> servicio.compararSeries(List.of(1L, 2L), desde, null))
+        assertThatThrownBy(() -> servicio.compararSeries(idsJugadores, desde, null))
                 .isInstanceOf(ExcepcionValidacion.class);
         verifyNoInteractions(jugadores, cotizaciones);
     }
@@ -290,9 +295,11 @@ class CotizacionServiceImplTest {
     void compararSeriesDeJugadorInexistenteLanzaRecursoNoEncontrado() {
         when(jugadores.existe(99L)).thenReturn(false);
         var servicio = nuevoServicio();
+        var idsJugadores = List.of(99L, 2L);
+        var desde = LocalDate.of(2026, 11, 1);
+        var hasta = LocalDate.of(2026, 11, 30);
 
-        assertThatThrownBy(() -> servicio.compararSeries(List.of(99L, 2L),
-                LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30)))
+        assertThatThrownBy(() -> servicio.compararSeries(idsJugadores, desde, hasta))
                 .isInstanceOf(ExcepcionRecursoNoEncontrado.class);
         verify(cotizaciones, never()).buscarSeriePorJugador(anyLong(), any(), any(), anyInt());
     }

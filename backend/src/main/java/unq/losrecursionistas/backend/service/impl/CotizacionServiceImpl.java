@@ -266,6 +266,10 @@ public class CotizacionServiceImpl implements CotizacionService {
     @Override
     @Transactional(readOnly = true)
     public List<Cotizacion> serie(Long jugadorId, LocalDate desde, LocalDate hasta) {
+        return buscarSerie(jugadorId, desde, hasta);
+    }
+
+    private List<Cotizacion> buscarSerie(Long jugadorId, LocalDate desde, LocalDate hasta) {
         validarRangoYJugador(jugadorId, desde, hasta);
         return cotizaciones.buscarSeriePorJugador(jugadorId, desde, hasta, MAX_PUNTOS_SERIE);
     }
@@ -278,7 +282,7 @@ public class CotizacionServiceImpl implements CotizacionService {
 
         Map<Long, List<Cotizacion>> resultado = new LinkedHashMap<>();
         for (Long jugadorId : jugadorIds) {
-            resultado.put(jugadorId, serie(jugadorId, desde, hasta));
+            resultado.put(jugadorId, buscarSerie(jugadorId, desde, hasta));
         }
         return resultado;
     }
