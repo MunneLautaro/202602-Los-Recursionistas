@@ -34,6 +34,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -43,6 +44,9 @@ public class CotizacionServiceImpl implements CotizacionService {
     private static final ZoneId ZONA_ARGENTINA = ZoneId.of("America/Argentina/Buenos_Aires");
     /** Tope de puntos para el grafico: se devuelven los mas recientes dentro del rango. */
     public static final int MAX_PUNTOS_SERIE = 500;
+    private static final int MIN_JUGADORES_COMPARACION = 2;
+    private static final int MAX_JUGADORES_COMPARACION = 3;
+    private static final int MAX_DIAS_COMPARACION = 90;
 
     private static final Logger log = LoggerFactory.getLogger(CotizacionServiceImpl.class);
     private final RepositorioJugador jugadores;
@@ -264,6 +268,36 @@ public class CotizacionServiceImpl implements CotizacionService {
     public List<Cotizacion> serie(Long jugadorId, LocalDate desde, LocalDate hasta) {
         validarRangoYJugador(jugadorId, desde, hasta);
         return cotizaciones.buscarSeriePorJugador(jugadorId, desde, hasta, MAX_PUNTOS_SERIE);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, List<Cotizacion>> compararSeries(List<Long> jugadorIds, LocalDate desde, LocalDate hasta) {
+        validarJugadoresComparacion(jugadorIds);
+        validarRangoComparacion(desde, hasta);
+
+        Map<Long, List<Cotizacion>> resultado = new LinkedHashMap<>();
+        for (Long jugadorId : jugadorIds) {
+            resultado.put(jugadorId, serie(jugadorId, desde, hasta));
+        }
+        return resultado;
+    }
+
+    private void validarJugadoresComparacion(List<Long> jugadorIds) {
+        if (jugadorIds == null
+                || jugadorIds.size() < MIN_JUGADORES_COMPARACION
+                || jugadorIds.size() > MAX_JUGADORES_COMPARACION
+                || jugadorIds.stream().anyMatch(Objects::isNull)
+                || new HashSet<>(jugadorIds).size() != jugadorIds.size()) {
+            throw new ExcepcionValidacion("Debe seleccionar entre 2 y 3 jugadores diferentes");
+        }
+    }
+
+    private void validarRangoComparacion(LocalDate desde, LocalDate hasta) {
+        if (desde == null || hasta == null || desde.isAfter(hasta)
+                || ChronoUnit.DAYS.between(desde, hasta) >= MAX_DIAS_COMPARACION) {
+            throw new ExcepcionValidacion("El rango de comparacion debe ser de hasta 90 dias");
+        }
     }
 
     private void validarRangoYJugador(Long jugadorId, LocalDate desde, LocalDate hasta) {
