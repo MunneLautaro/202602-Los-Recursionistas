@@ -9,6 +9,8 @@ import java.time.LocalDate;
 import java.util.List;
 
 public interface CotizacionService {
+    String CACHE_RANKING = "ranking";
+
     void recalcular();
     void recalcular(LocalDate ventanaInicio, LocalDate ventanaFin);
     void recalcular(List<Jugador> jugadores, LocalDate ventanaInicio, LocalDate ventanaFin);

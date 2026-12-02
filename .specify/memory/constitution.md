@@ -1,36 +1,49 @@
 <!--
 Sync Impact Report (temporal; eliminar antes del commit de la enmienda)
-- Cambio de versión: 2.9.0 -> 2.10.0 (MINOR: nueva sección de requisitos no
-  funcionales, nuevo paquete de primer nivel y expansión material de los
-  Principios I y VII; no se eliminan ni redefinen reglas existentes).
+- Cambio de versión: 2.10.0 -> 2.11.0 (MINOR: nueva entrada de requisitos no
+  funcionales, nuevas dependencias aprobadas y expansión material de los
+  Principios VII y XIV; no se eliminan ni redefinen reglas existentes).
 - Principios modificados:
-  - Principio I — Arquitectura en capas estricta: se agrega el paquete
-    `auditoria`, sus reglas de dependencia y el diagrama actualizado. Se
-    acota la regla de `Configuration` ("puede depender de cualquier capa")
-    para excluir `auditoria`.
   - Principio VII — Testing obligatorio: se agrega la excepción acotada
-    `auditoria/AuditoriaWebServiceAspectoTest`. Se ajusta la redacción de la
-    excepción de observabilidad ("única excepción adicional" -> "excepción
-    adicional") para que no contradiga la nueva.
+    `service/RankingCacheTest` con contexto Spring mínimo
+    (`@SpringJUnitConfig`, sin `@SpringBootTest`).
+  - Principio XIV — Sistema de cotización con estrategia intercambiable: se
+    agrega la subsección "Ranking de jugadores" (cotización vigente, filtro por
+    estrategia activa, sin recálculo al cambiar la estrategia).
 - Secciones modificadas:
-  - Stack tecnológico: se aprueba `spring-boot-starter-aspectj`.
-  - Requisitos no funcionales > Observabilidad: se concreta el Correlation ID.
-  - Requisitos no funcionales > Auditoría: se aclara que es la auditoría
-    financiera del Principio XVI.
-- Secciones agregadas: Requisitos no funcionales > Auditoría de web services.
+  - Stack tecnológico: se aprueban `spring-boot-starter-cache` y
+    `caffeine` (única implementación de caché).
+- Secciones agregadas: Requisitos no funcionales > Caché.
 - Secciones eliminadas: ninguna.
 - Plantillas (.specify/templates/*): no requieren cambios; leen la
   constitution en tiempo de ejecución.
-- Seguimiento: `ArquitecturaCapasTest` MUST actualizarse en el mismo PR que
-  implemente la feature (Governance).
+- Seguimiento: la restricción de ubicación de las anotaciones de caché es
+  verificable con ArchUnit; si se incorpora a `ArquitecturaCapasTest`, MUST
+  hacerse en el mismo PR que implemente la feature (Governance).
 - TODO diferidos: ninguno.
 -->
 
 # Constitution — Valoración de Mercado de Jugadores de Fútbol
 
-**Versión:** 2.10.0
+**Versión:** 2.11.0
 **Fecha de ratificación:** 2026-09-15
-**Última modificación:** 2026-11-30
+**Última modificación:** 2026-12-01
+
+**Resumen del cambio 2.11.0:** Se habilita la optimización del ranking de
+jugadores de la Entrega 3 ("Optimizar Ranking de jugadores según estrategia
+activa para alta frecuencia de consultas") y la capa de caché obligatoria de
+los puntos 5.3 y 5.4 del documento de visión. Se aprueban
+`spring-boot-starter-cache` y `caffeine` en el stack; Caffeine es la única
+implementación de caché aprobada. Se agrega el requisito no funcional "Caché":
+abstracción de Spring Cache con Caffeine en memoria por instancia,
+`@EnableCaching` y `CacheManager` en `configuration/`, anotaciones de caché
+solo en métodos públicos de `service/impl`, parámetros externalizados en
+`application.yml`, invalidación obligatoria después del commit y estadísticas
+publicadas vía Micrometer. Se amplía el Principio XIV con las reglas del
+ranking de `GET /players/ranking`: se construye con la cotización vigente de
+cada jugador e incluye solo las calculadas con la estrategia activa. Se amplía
+el Principio VII con una excepción acotada que admite
+`service/RankingCacheTest` con un contexto Spring mínimo.
 
 **Resumen del cambio 2.10.0:** Se habilita la auditoría de web services de la
 Entrega 3 ("Loguear <timestamp, user, operación/método, parámetros,
@@ -145,6 +158,11 @@ constitution, prevalece la constitution.
   Spring Boot 4), declarado sin versión explícita y gestionado por el plugin de
   Spring Boot. Su uso MUST limitarse a la auditoría de web services del paquete
   `auditoria`.
+- **Caché backend aprobada:** `org.springframework.boot:spring-boot-starter-cache`
+  y `com.github.ben-manes.caffeine:caffeine`, ambas declaradas sin versión
+  explícita y gestionadas por el plugin de Spring Boot. Caffeine es la única
+  implementación de caché aprobada; su uso MUST respetar el requisito no
+  funcional "Caché".
 - **Frontend:** React 19, Vite, TypeScript, Tailwind CSS 4, react-router-dom 7.
   - Manejador de paquetes: Yarn (`.yarnrc.yml` en `/frontend`).
   - Estilos: Tailwind CSS 4 integrado vía plugin de Vite (`@tailwindcss/vite`). Los estilos específicos de componente se extraen en archivos `.styles.ts` con clases Tailwind.
@@ -348,6 +366,16 @@ mezclar concerns de transporte, orquestación y reglas de negocio:
   `anonimo`; y que, ante una excepción del endpoint, se registra `ERROR` y se
   propaga la misma excepción. Esta excepción MUST NOT interpretarse como
   habilitación de otros tests de infraestructura.
+- Se admite, como excepción acotada, el test `service/RankingCacheTest` con un
+  contexto Spring mínimo: `@SpringJUnitConfig` que cargue solo la
+  configuración de caché y los servicios involucrados, con sus dependencias
+  mockeadas. MUST NOT usar `@SpringBootTest`. Este test MUST verificar que una
+  consulta repetida del ranking no vuelve a consultar el repositorio, y que la
+  caché se invalida tras un recálculo de cotizaciones y tras un cambio de
+  estrategia activa. Justificación: el comportamiento de `@Cacheable` y
+  `@CacheEvict` depende del proxy de Spring y no puede verificarse con tests
+  unitarios de Mockito puros. Esta excepción MUST NOT interpretarse como
+  habilitación de otros tests de infraestructura.
 - **Alcance en `model`:** Mantener únicamente tests unitarios simples para métodos de negocio específicos que pertenezcan intrínsecamente al dominio/entidad (ej. cálculo de totales, cambio de estados, lógica pura de negocio). Si una clase de modelo solo contiene atributos, getters, setters y constructores generados por Lombok (`@Data`, `@Getter`, `@Setter`, `@Builder`), **NO debe tener archivo de test individual**.
 - **Remoción de tests redundantes:** **Prohibido** probar en la capa de modelo validaciones de formato de cadenas o campos de texto. **Prohibido** incluir tests redundantes, boilerplate, de contexto básico de Spring Boot, documentación de configuración o infraestructura de seguridad genérica (ej: `BackendApplicationTests`, `ValidacionInfraestructuraTest`, o clases de prueba genéricas dentro de `configuration` o `security`). Esta prohibición se aplica a tests de arquitectura genéricos o boilerplate; no incluye las reglas específicas y verificables de `ArquitecturaCapasTest`.
 - Los tests de la capa `service` MUST testear únicamente métodos y servicios reales que estén implementados en la aplicación. El alcance actual incluye: `AuthServiceTest`, `EquipoServiceTest`, `JugadorServiceTest`, `LigaServiceTest`, `SincronizacionServiceTest`, `UsuarioDetailsServiceTest` y `UsuarioServiceTest`. Los adaptadores de identidad (`UsuarioDetailsServiceImpl`) también son testeables dentro de `service`.
@@ -493,6 +521,17 @@ El scheduler de cotización MUST llamarse `CotizacionScheduler`, ubicarse en
 Los pesos de cada estrategia y los parámetros `valorBase`, `factorEscala` y
 `ventana-dias` MUST externalizarse en `application.yml`; no se permiten valores
 hardcodeados para esos parámetros.
+
+### Ranking de jugadores
+
+El ranking expuesto por `GET /players/ranking` MUST construirse con la
+cotización vigente de cada jugador, que es la misma que usa el mercado para
+operar. MUST incluir solo a los jugadores cuya cotización vigente fue calculada
+con la estrategia activa.
+
+Cambiar la estrategia activa no dispara un recálculo de cotizaciones. Hasta el
+siguiente recálculo, el ranking puede quedar vacío; este resultado es válido y
+MUST NOT tratarse como error.
 
 ---
 
@@ -691,6 +730,23 @@ cambios estructurales innecesarios.
     endpoint.
   - Esta auditoría es un registro técnico de invocaciones y MUST NOT
     reemplazar la auditoría financiera inmutable del Principio XVI.
+- **Caché:**
+  - Se usa exclusivamente la abstracción de Spring Cache (`@Cacheable`,
+    `@CacheEvict`) con Caffeine en memoria, por instancia. No se admite caché
+    distribuida sin una enmienda a esta constitution.
+  - `@EnableCaching` y la configuración del `CacheManager` MUST vivir en
+    `configuration/`.
+  - Las anotaciones de caché MUST ubicarse solo en métodos públicos de
+    `service/impl`. MUST NOT usarse en `controller`, `persistence`, `model`,
+    `adapter`, `scheduler` ni `auditoria`.
+  - Los nombres de caché, el tamaño máximo, la expiración y el registro de
+    estadísticas MUST externalizarse en `application.yml`.
+  - Toda operación pública que modifique datos cacheados MUST invalidar la
+    caché correspondiente, y la invalidación MUST hacerse efectiva después del
+    commit de la transacción. La expiración es solo una red de seguridad y no
+    reemplaza la invalidación.
+  - Las estadísticas de caché (hits y misses) MUST publicarse vía Micrometer en
+    `/actuator/prometheus`.
 - **Seguridad:** validación estricta de inputs, manejo seguro de tokens de
   autenticación/autorización.
 - **Calidad de código:** todo código Java del backend, TypeScript del frontend y
