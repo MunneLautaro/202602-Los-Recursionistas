@@ -7,6 +7,7 @@ import unq.losrecursionistas.backend.model.RankingCotizacion;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 public interface CotizacionService {
     String CACHE_RANKING = "ranking";
@@ -17,6 +18,7 @@ public interface CotizacionService {
     Page<Cotizacion> historial(Long jugadorId, LocalDate desde, LocalDate hasta,
                                 int pagina, int tamano);
     List<Cotizacion> serie(Long jugadorId, LocalDate desde, LocalDate hasta);
+    Map<Long, List<Cotizacion>> compararSeries(List<Long> jugadorIds, LocalDate desde, LocalDate hasta);
     Page<RankingCotizacion> ranking(Long ligaId, String posicion, int pagina, int tamano);
     boolean reservarRecalculo();
     void liberarRecalculo();
