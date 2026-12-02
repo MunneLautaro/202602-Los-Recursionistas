@@ -57,6 +57,9 @@ public final class CalculadoraPercentiles {
      * Un cuantil mayor a 1 se acota a 1.
      */
     public Double percentil(double cuantil) {
+        if (conteos.length == 0) {
+            return null;
+        }
         double total = total();
         if (total <= 0) {
             return null;
