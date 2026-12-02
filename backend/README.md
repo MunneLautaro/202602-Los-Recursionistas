@@ -135,6 +135,54 @@ bases existentes hay que borrarlo a mano:
 DROP INDEX IF EXISTS idx_cotizacion_jugador_timestamp;
 ```
 
+## Métricas avanzadas
+
+`GET /api/admin/observabilidad/rendimiento` (solo `ROLE_ADMIN`, sin
+parámetros) devuelve un JSON para el panel de administración con:
+
+- `global`: total de requests, p50/p95/p99 en ms y tasas de error 4xx y 5xx.
+- `endpoints`: los 10 endpoints con más requests, con cantidad, tasas de error
+  y p50/p95/p99. Los percentiles de cada endpoint suman los buckets de todos
+  sus status; nunca se promedian percentiles. Se excluyen `/actuator/**` y
+  `/api/admin/observabilidad/**`, igual que en `/tecnico`.
+- `slaRanking`: el SLA de `GET /players/ranking`. Informa el objetivo de p95
+  (`OBSERVABILIDAD_SLA_RANKING_P95_MS`, 200 ms por defecto), el p95 medido, la
+  proporción de requests dentro del objetivo y dentro de 1 s, y la cantidad de
+  muestras. `cumple` es `true` si el p95 no supera el objetivo, es decir, si
+  al menos el 95 % de las muestras quedó dentro de él. Es `null` sin muestras.
+- `cacheRanking`: hits (`aciertos`), misses (`fallos`), tasa de aciertos
+  (`null` si no hubo consultas) y entradas actuales de la caché `ranking`.
+
+Los percentiles son **aproximados**. Se estiman con los buckets del histograma
+de `http.server.requests`, interpolando linealmente dentro de cada bucket, con
+el mismo criterio que `histogram_quantile`. Los buckets van de 1 ms a 30 s,
+más los límites exactos del objetivo y de 1 s (`management.metrics.distribution`
+en `application.yml`). Los conteos se acumulan **desde el último reinicio**:
+no es una ventana de tiempo.
+
+Los mismos datos se consultan en `/actuator/prometheus`, en la serie
+`http_server_requests_seconds_bucket`, con `le="0.2"` y `le="1.0"` entre sus
+límites. Por ejemplo, con un servidor Prometheus (sin `rate` el resultado
+equivale al del endpoint; con `rate` se obtiene una ventana de tiempo):
+
+```promql
+# p95 del ranking desde el último reinicio (el mismo cálculo que el endpoint)
+histogram_quantile(0.95, sum by (le) (
+  http_server_requests_seconds_bucket{method="GET", uri="/players/ranking"}))
+
+# p95 del ranking en los últimos 5 minutos
+histogram_quantile(0.95, sum by (le) (
+  rate(http_server_requests_seconds_bucket{method="GET", uri="/players/ranking"}[5m])))
+
+# Proporción de requests del ranking dentro de 200 ms
+sum(rate(http_server_requests_seconds_bucket{uri="/players/ranking", le="0.2"}[5m]))
+  / sum(rate(http_server_requests_seconds_count{uri="/players/ranking"}[5m]))
+
+# Tasa de aciertos de la caché
+sum(rate(cache_gets_total{cache="ranking", result="hit"}[5m]))
+  / sum(rate(cache_gets_total{cache="ranking"}[5m]))
+```
+
 ## Ingesta WhoScored
 
 `IngestaWhoscoredService` procesa jugadores activos con `idWhoscored` y
