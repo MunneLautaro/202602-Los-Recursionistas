@@ -1,8 +1,16 @@
 package unq.losrecursionistas.backend.service;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.Meter;
+import io.micrometer.core.instrument.MockClock;
 import io.micrometer.core.instrument.TimeGauge;
 import io.micrometer.core.instrument.Timer;
+import io.micrometer.core.instrument.binder.cache.CaffeineCacheMetrics;
+import io.micrometer.core.instrument.config.MeterFilter;
+import io.micrometer.core.instrument.distribution.DistributionStatisticConfig;
+import io.micrometer.core.instrument.simple.SimpleConfig;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,8 +45,10 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.LongStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -50,6 +60,8 @@ class ObservabilidadServiceImplTest {
     private static final Clock RELOJ = Clock.fixed(Instant.parse("2026-11-25T01:00:00Z"), ZONA);
     private static final LocalDate HOY = LocalDate.of(2026, 11, 24);
     private static final String HTTP = "http.server.requests";
+    private static final long OBJETIVO_P95_RANKING_MS = 200;
+    private static final String RANKING = "/players/ranking";
 
     private MetricasNegocio metricas;
     private EstrategiaAdminService estrategias;
@@ -72,7 +84,9 @@ class ObservabilidadServiceImplTest {
         tenencias = mock(RepositorioTenenciaToken.class);
         usuarios = mock(RepositorioUsuario.class);
         cotizaciones = mock(RepositorioCotizacion.class);
-        registro = new SimpleMeterRegistry();
+        // Reloj simulado: la ventana del histograma de SimpleMeterRegistry nunca rota durante el test.
+        registro = new SimpleMeterRegistry(SimpleConfig.DEFAULT, new MockClock());
+        registro.config().meterFilter(bucketsDeLatencia());
         healthEndpoint = mock(HealthEndpoint.class);
         ObjectProvider<HealthEndpoint> proveedorSalud = mock(ObjectProvider.class);
         when(proveedorSalud.getIfAvailable()).thenReturn(healthEndpoint);
@@ -85,7 +99,7 @@ class ObservabilidadServiceImplTest {
         when(cotizaciones.resumirPorDia(any(), any())).thenReturn(List.of());
         servicio = new ObservabilidadServiceImpl(metricas, estrategias,
                 new RepositoriosObservabilidad(ordenes, transacciones, tenencias, usuarios, cotizaciones),
-                registro, proveedorSalud, RELOJ);
+                registro, proveedorSalud, OBJETIVO_P95_RANKING_MS, RELOJ);
     }
 
     // --- Negocio ---------------------------------------------------------------------------
@@ -304,9 +318,176 @@ class ObservabilidadServiceImplTest {
         assertThat(tecnico.instante()).isEqualTo(OffsetDateTime.now(RELOJ));
     }
 
+    // --- Rendimiento -----------------------------------------------------------------------
+
+    @Test
+    void testRendimientoCombinaStatusDelMismoEndpoint() {
+        registrarRequests("GET", "/players/{id}", "SUCCESS", "200", 8, 10);
+        registrarRequests("GET", "/players/{id}", "CLIENT_ERROR", "404", 2, 300);
+
+        var endpoints = servicio.resumenRendimiento().endpoints();
+
+        assertThat(endpoints).hasSize(1);
+        var jugador = endpoints.getFirst();
+        assertThat(jugador.cantidad()).isEqualTo(10);
+        assertThat(jugador.tasaErrorCliente()).isEqualTo(0.2);
+        assertThat(jugador.tasaErrorServidor()).isZero();
+        // Buckets sumados: <=10 ms: 8, <=500 ms: 10
+        assertThat(jugador.p50Ms()).isCloseTo(10 * 5 / 8.0, within(1e-9));
+        assertThat(jugador.p95Ms()).isCloseTo(200 + 300 * 1.5 / 2, within(1e-9));
+        assertThat(jugador.p99Ms()).isCloseTo(200 + 300 * 1.9 / 2, within(1e-9));
+    }
+
+    @Test
+    void testRendimientoGlobalCombinaTodosLosEndpointsYCalculaTasas() {
+        registrarRequests("GET", "/players/{id}", "SUCCESS", "200", 8, 10);
+        registrarRequests("GET", "/players/{id}", "CLIENT_ERROR", "404", 2, 300);
+        registrarRequests("POST", "/orders/buy", "SERVER_ERROR", "500", 1, 900);
+
+        var global = servicio.resumenRendimiento().global();
+
+        assertThat(global.total()).isEqualTo(11);
+        assertThat(global.tasaErrorCliente()).isEqualTo(2.0 / 11);
+        assertThat(global.tasaErrorServidor()).isEqualTo(1.0 / 11);
+        // Buckets globales: <=10 ms: 8, <=500 ms: 10, <=1000 ms: 11
+        assertThat(global.p50Ms()).isCloseTo(10 * 5.5 / 8, within(1e-9));
+        assertThat(global.p95Ms()).isCloseTo(500 + 500 * 0.45, within(1e-9));
+        assertThat(global.p99Ms()).isCloseTo(500 + 500 * 0.89, within(1e-9));
+    }
+
+    @Test
+    void testRendimientoExcluyeActuatorYObservabilidad() {
+        registrarRequests("GET", "/players", "SUCCESS", "200", 4, 50);
+        registrarRequests("GET", "/actuator/prometheus", "SUCCESS", "200", 50, 1);
+        registrarRequests("GET", "/api/admin/observabilidad/rendimiento", "SUCCESS", "200", 40, 1);
+
+        var rendimiento = servicio.resumenRendimiento();
+
+        assertThat(rendimiento.global().total()).isEqualTo(4);
+        assertThat(rendimiento.global().p50Ms()).isCloseTo(30, within(1e-9));
+        assertThat(rendimiento.endpoints()).extracting(ObservabilidadService.EndpointRendimiento::uri)
+                .containsExactly("/players");
+    }
+
+    @Test
+    void testSlaDelRankingCumpleConNoventaYSeisPorCientoDentroDelObjetivo() {
+        registrarRequests("GET", RANKING, "SUCCESS", "200", 96, 50);
+        registrarRequests("GET", RANKING, "SUCCESS", "200", 4, 700);
+
+        var sla = servicio.resumenRendimiento().slaRanking();
+
+        assertThat(sla.objetivoP95Ms()).isEqualTo(OBJETIVO_P95_RANKING_MS);
+        assertThat(sla.muestras()).isEqualTo(100);
+        assertThat(sla.proporcionDentroObjetivo()).isCloseTo(0.96, within(1e-9));
+        assertThat(sla.proporcionDentroUnSegundo()).isCloseTo(1.0, within(1e-9));
+        assertThat(sla.p95Ms()).isCloseTo(10 + 40 * 95 / 96.0, within(1e-9));
+        assertThat(sla.cumple()).isTrue();
+    }
+
+    @Test
+    void testSlaDelRankingNoCumpleSiMasDelCincoPorCientoSuperaElObjetivo() {
+        registrarRequests("GET", RANKING, "SUCCESS", "200", 90, 50);
+        registrarRequests("GET", RANKING, "CLIENT_ERROR", "400", 10, 700);
+        registrarRequests("GET", "/players", "SUCCESS", "200", 500, 10);
+
+        var sla = servicio.resumenRendimiento().slaRanking();
+
+        assertThat(sla.muestras()).isEqualTo(100);
+        assertThat(sla.proporcionDentroObjetivo()).isCloseTo(0.9, within(1e-9));
+        assertThat(sla.p95Ms()).isCloseTo(500 + 500 * 5 / 10.0, within(1e-9));
+        assertThat(sla.cumple()).isFalse();
+    }
+
+    @Test
+    void testSlaDelRankingSinMuestrasNoInformaCumplimiento() {
+        registrarRequests("GET", "/players", "SUCCESS", "200", 5, 10);
+
+        var sla = servicio.resumenRendimiento().slaRanking();
+
+        assertThat(sla.objetivoP95Ms()).isEqualTo(OBJETIVO_P95_RANKING_MS);
+        assertThat(sla.muestras()).isZero();
+        assertThat(sla.p95Ms()).isNull();
+        assertThat(sla.proporcionDentroObjetivo()).isNull();
+        assertThat(sla.proporcionDentroUnSegundo()).isNull();
+        assertThat(sla.cumple()).isNull();
+    }
+
+    @Test
+    void testCacheDelRankingInformaAciertosFallosYEntradas() {
+        Cache<String, String> cache = Caffeine.newBuilder().recordStats().build();
+        CaffeineCacheMetrics.monitor(registro, cache, "ranking");
+        cache.put("pagina-0", "ranking");
+        cache.getIfPresent("pagina-0");
+        cache.getIfPresent("pagina-0");
+        cache.getIfPresent("pagina-0");
+        cache.getIfPresent("pagina-1");
+
+        var cacheRanking = servicio.resumenRendimiento().cacheRanking();
+
+        assertThat(cacheRanking.aciertos()).isEqualTo(3);
+        assertThat(cacheRanking.fallos()).isEqualTo(1);
+        assertThat(cacheRanking.tasaAciertos()).isEqualTo(0.75);
+        assertThat(cacheRanking.entradas()).isEqualTo(1);
+    }
+
+    @Test
+    void testCacheDelRankingSinConsultasNoInformaTasaDeAciertos() {
+        Cache<String, String> cache = Caffeine.newBuilder().recordStats().build();
+        CaffeineCacheMetrics.monitor(registro, cache, "ranking");
+
+        var cacheRanking = servicio.resumenRendimiento().cacheRanking();
+
+        assertThat(cacheRanking.aciertos()).isZero();
+        assertThat(cacheRanking.fallos()).isZero();
+        assertThat(cacheRanking.tasaAciertos()).isNull();
+        assertThat(cacheRanking.entradas()).isZero();
+    }
+
+    @Test
+    void testRendimientoConRegistroVacioDevuelveCerosYNulos() {
+        var rendimiento = servicio.resumenRendimiento();
+
+        assertThat(rendimiento.instante()).isEqualTo(OffsetDateTime.now(RELOJ));
+        assertThat(rendimiento.global().total()).isZero();
+        assertThat(rendimiento.global().p50Ms()).isNull();
+        assertThat(rendimiento.global().p95Ms()).isNull();
+        assertThat(rendimiento.global().p99Ms()).isNull();
+        assertThat(rendimiento.global().tasaErrorCliente()).isNull();
+        assertThat(rendimiento.endpoints()).isEmpty();
+        assertThat(rendimiento.slaRanking().cumple()).isNull();
+        assertThat(rendimiento.cacheRanking().aciertos()).isZero();
+        assertThat(rendimiento.cacheRanking().tasaAciertos()).isNull();
+        assertThat(rendimiento.cacheRanking().entradas()).isNull();
+    }
+
+    /**
+     * SimpleMeterRegistry ignora percentiles-histogram: solo publica buckets de SLO. Se usan
+     * limites conocidos para poder calcular a mano los percentiles esperados.
+     */
+    private static MeterFilter bucketsDeLatencia() {
+        return new MeterFilter() {
+            @Override
+            public DistributionStatisticConfig configure(Meter.Id id, DistributionStatisticConfig config) {
+                return DistributionStatisticConfig.builder()
+                        .serviceLevelObjectives(LongStream.of(10, 50, 100, 200, 500, 1000)
+                                .mapToDouble(ms -> Duration.ofMillis(ms).toNanos()).toArray())
+                        .build()
+                        .merge(config);
+            }
+        };
+    }
+
     private void registrarRequests(String metodo, String uri, String outcome, int cantidad, long milisegundos) {
-        Timer timer = Timer.builder(HTTP).tag("method", metodo).tag("uri", uri).tag("outcome", outcome)
-                .register(registro);
+        registrarRequests(metodo, uri, outcome, null, cantidad, milisegundos);
+    }
+
+    private void registrarRequests(String metodo, String uri, String outcome, String status, int cantidad,
+                                   long milisegundos) {
+        Timer.Builder builder = Timer.builder(HTTP).tag("method", metodo).tag("uri", uri).tag("outcome", outcome);
+        if (status != null) {
+            builder.tag("status", status);
+        }
+        Timer timer = builder.register(registro);
         for (int i = 0; i < cantidad; i++) {
             timer.record(Duration.ofMillis(milisegundos));
         }

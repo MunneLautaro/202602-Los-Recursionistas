@@ -5,6 +5,7 @@ import type {
   MuestraTecnica,
   PeriodoObservabilidad,
   ResumenNegocio,
+  ResumenRendimiento,
   ResumenTecnico,
 } from "../types";
 
@@ -46,6 +47,9 @@ export function useObservabilidad() {
   const [errorTecnico, setErrorTecnico] = useState<string | null>(null);
   const [cargandoTecnico, setCargandoTecnico] = useState(true);
   const [muestrasTecnicas, setMuestrasTecnicas] = useState<MuestraTecnica[]>([]);
+  const [rendimiento, setRendimiento] = useState<ResumenRendimiento | null>(null);
+  const [errorRendimiento, setErrorRendimiento] = useState<string | null>(null);
+  const [cargandoRendimiento, setCargandoRendimiento] = useState(true);
   const [estadoServicio, setEstadoServicio] = useState<string | null>(null);
   const [ultimaActualizacion, setUltimaActualizacion] = useState<Date | null>(null);
   const detenido = useRef(false);
@@ -68,13 +72,15 @@ export function useObservabilidad() {
       setEstadoServicio(estado);
       setCargandoNegocio(false);
       setCargandoTecnico(false);
+      setCargandoRendimiento(false);
       return;
     }
     setEstadoServicio(null);
 
-    const [resultadoNegocio, resultadoTecnico] = await Promise.allSettled([
+    const [resultadoNegocio, resultadoTecnico, resultadoRendimiento] = await Promise.allSettled([
       observabilidadApi.negocio(dias),
       observabilidadApi.tecnico(),
+      observabilidadApi.rendimiento(),
     ]);
     if (!montado.current) {
       return;
@@ -94,13 +100,22 @@ export function useObservabilidad() {
     } else {
       setErrorTecnico(mensajeDeError(resultadoTecnico.reason, "No se pudieron obtener las métricas técnicas."));
     }
-    if (esSesionInvalida(resultadoNegocio.status === "rejected" ? resultadoNegocio.reason : null)
-      || esSesionInvalida(resultadoTecnico.status === "rejected" ? resultadoTecnico.reason : null)) {
+    if (resultadoRendimiento.status === "fulfilled") {
+      setRendimiento(resultadoRendimiento.value);
+      setErrorRendimiento(null);
+    } else {
+      setErrorRendimiento(
+        mensajeDeError(resultadoRendimiento.reason, "No se pudieron obtener las métricas de rendimiento."),
+      );
+    }
+    const resultados = [resultadoNegocio, resultadoTecnico, resultadoRendimiento];
+    if (resultados.some((resultado) => resultado.status === "rejected" && esSesionInvalida(resultado.reason))) {
       // La sesión expiró: fetchClient ya emitió "auth:invalidated" y AdminRoute redirige al login.
       detenido.current = true;
     }
     setCargandoNegocio(false);
     setCargandoTecnico(false);
+    setCargandoRendimiento(false);
     setUltimaActualizacion(new Date());
   }, []);
 
@@ -139,6 +154,9 @@ export function useObservabilidad() {
     errorTecnico,
     cargandoTecnico,
     muestrasTecnicas,
+    rendimiento,
+    errorRendimiento,
+    cargandoRendimiento,
     estadoServicio,
     ultimaActualizacion,
   };

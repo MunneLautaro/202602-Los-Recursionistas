@@ -71,6 +71,18 @@ management:
   metrics:
     tags:
       application: ${spring.application.name}
+    distribution:
+      # Buckets de latencia para estimar percentiles (histogram_quantile) en /actuator/prometheus.
+      percentiles-histogram:
+        "[http.server.requests]": true
+      # Limites exactos del SLA del ranking: objetivo de p95 con cache caliente y 1 s con cache fria.
+      slo:
+        "[http.server.requests]": ${observabilidad.sla.ranking.objetivo-p95-ms}ms,1s
+
+observabilidad:
+  sla:
+    ranking:
+      objetivo-p95-ms: ${OBSERVABILIDAD_SLA_RANKING_P95_MS:200}
 
 football:
   api:

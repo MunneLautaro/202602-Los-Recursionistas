@@ -3,7 +3,10 @@ import {
   GraficoCotizacion,
   GraficoMercado,
   GraficoRecursos,
+  PanelCacheRanking,
+  PanelLatencia,
   PanelSaludTecnica,
+  PanelSlaRanking,
   SelectorPeriodo,
   TarjetaMetrica,
   formatearCreditos,
@@ -27,6 +30,7 @@ const estilos = {
   tituloSeccion: "text-2xl font-semibold tracking-tight text-white",
   subtitulo: "text-sm text-white/50",
   tarjetas: "grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6",
+  paneles: "grid gap-4 md:grid-cols-2",
   estado: "text-sm text-white/50",
   error: "text-sm text-coral",
 } as const;
@@ -42,6 +46,9 @@ export function ObservabilidadPage() {
     errorTecnico,
     cargandoTecnico,
     muestrasTecnicas,
+    rendimiento,
+    errorRendimiento,
+    cargandoRendimiento,
     estadoServicio,
     ultimaActualizacion,
   } = useObservabilidad();
@@ -156,6 +163,27 @@ export function ObservabilidadPage() {
               />
             </div>
             <GraficoCotizacion serie={negocio.serieCotizacion} />
+          </>
+        ) : null}
+      </section>
+
+      <section className={estilos.seccion} aria-labelledby="rendimiento-titulo">
+        <div>
+          <h2 id="rendimiento-titulo" className={estilos.tituloSeccion}>Rendimiento</h2>
+          <p className={estilos.subtitulo}>
+            Latencia por percentiles, SLA y caché del ranking, {DESDE_REINICIO}. Los percentiles son
+            aproximados por buckets.
+          </p>
+        </div>
+        {cargandoRendimiento && !rendimiento ? <p role="status" className={estilos.estado}>Cargando métricas de rendimiento...</p> : null}
+        {errorRendimiento ? <p role="alert" className={estilos.error}>{errorRendimiento}</p> : null}
+        {rendimiento ? (
+          <>
+            <PanelLatencia global={rendimiento.global} endpoints={rendimiento.endpoints} />
+            <div className={estilos.paneles}>
+              <PanelSlaRanking sla={rendimiento.slaRanking} />
+              <PanelCacheRanking cache={rendimiento.cacheRanking} />
+            </div>
           </>
         ) : null}
       </section>
