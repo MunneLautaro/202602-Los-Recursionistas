@@ -5,6 +5,7 @@ import type {
   JugadorResponseDTO,
   PlayerStats,
   Quote,
+  QuoteComparisonSeries,
   QuotePoint,
 } from "../types"
 
@@ -72,6 +73,19 @@ export async function fetchJugadorQuoteSeries(
   })
   const query = params.size > 0 ? `?${params}` : ""
   return await fetchClient<QuotePoint[]>(`/players/${id}/quotes/series${query}`)
+}
+
+export async function fetchComparacionCotizaciones(
+  jugadorIds: number[],
+  filters: Required<QuoteFilters>,
+): Promise<QuoteComparisonSeries[]> {
+  const params = new URLSearchParams()
+  jugadorIds.forEach((id) => params.append("jugadorIds", String(id)))
+  params.set("desde", filters.desde)
+  params.set("hasta", filters.hasta)
+  return await fetchClient<QuoteComparisonSeries[]>(
+    `/players/quotes/compare?${params}`,
+  )
 }
 
 export interface PaginatedResponse<T> {

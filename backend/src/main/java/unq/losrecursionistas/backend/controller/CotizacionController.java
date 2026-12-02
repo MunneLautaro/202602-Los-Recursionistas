@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.*;
 import unq.losrecursionistas.backend.controller.dto.cotizacion.CotizacionResponse;
 import unq.losrecursionistas.backend.controller.dto.cotizacion.PuntoCotizacionResponse;
 import unq.losrecursionistas.backend.controller.dto.cotizacion.RankingJugadorResponse;
+import unq.losrecursionistas.backend.controller.dto.cotizacion.SerieCotizacionComparacionResponse;
 import unq.losrecursionistas.backend.exceptions.ExcepcionCotizacionActiva;
 import unq.losrecursionistas.backend.service.interfaces.CotizacionService;
 import unq.losrecursionistas.backend.service.interfaces.RecalculoCotizacionAsincrono;
@@ -61,6 +62,20 @@ public class CotizacionController {
                                                @RequestParam(required = false) LocalDate hasta) {
         return servicio.serie(id, desde, hasta).stream()
                 .map(cotizacion -> PuntoCotizacionResponse.desde(cotizacion, nombreEstrategia(cotizacion.getEstrategiaUsada())))
+                .toList();
+    }
+
+    @GetMapping("/players/quotes/compare")
+    @Operation(summary = "Compara las series de cotizacion de varios jugadores")
+    @ApiResponse(responseCode = "200", description = "Series de cotizacion comparables")
+    @ApiResponse(responseCode = "400", description = "Jugadores o rango de fechas invalidos")
+    @ApiResponse(responseCode = "404", description = "Jugador inexistente")
+    public List<SerieCotizacionComparacionResponse> compararSeries(
+            @RequestParam List<Long> jugadorIds,
+            @RequestParam LocalDate desde,
+            @RequestParam LocalDate hasta) {
+        return servicio.compararSeries(jugadorIds, desde, hasta).entrySet().stream()
+                .map(entrada -> SerieCotizacionComparacionResponse.desde(entrada.getKey(), entrada.getValue()))
                 .toList();
     }
 

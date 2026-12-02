@@ -18,6 +18,7 @@ export const Header: React.FC<HeaderProps> = ({
     { to: "/equipos", label: "Equipos" },
     { to: "/jugadores", label: "Jugadores" },
     { to: "/ranking", label: "Ranking" },
+    { to: "/comparador", label: "Comparador" },
     { to: "/mercado", label: "Mercado" },
   ];
   const closeMenu = () => setMenuOpen(false);
