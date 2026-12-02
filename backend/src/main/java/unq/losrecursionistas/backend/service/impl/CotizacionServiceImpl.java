@@ -214,12 +214,21 @@ public class CotizacionServiceImpl implements CotizacionService {
         if (estrategia != null) {
             return estrategia;
         }
+        String buscado = normalizarCodigo(codigo);
         return estrategias.entrySet().stream()
-                .filter(entry -> entry.getKey().equalsIgnoreCase(codigo))
+                .filter(entry -> normalizarCodigo(entry.getKey()).equals(buscado))
                 .map(Map.Entry::getValue)
                 .findFirst()
                 .orElseThrow(() -> new ExcepcionValidacion(
                         "Estrategia de cotización no encontrada: " + codigo));
+    }
+
+    /**
+     * Codigo comparable con el nombre del bean: el codigo configurado y persistido
+     * ({@code PERFORMANCE_GENERAL}) equivale al bean en camelCase ({@code performanceGeneral}).
+     */
+    private static String normalizarCodigo(String codigo) {
+        return codigo == null ? "" : codigo.replace("_", "").toLowerCase(Locale.ROOT);
     }
 
     @Override

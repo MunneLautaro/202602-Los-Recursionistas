@@ -261,6 +261,20 @@ class CotizacionServiceImplTest {
     }
 
     @Test
+    void resuelveElCodigoConfiguradoContraElNombreDelBeanEnCamelCase() {
+        var jugador = Jugador.builder().id(1L).idWhoscored(9L).activo(true).build();
+        var stat = EstadisticaPartido.builder().jugador(jugador).goles(1).rating(BigDecimal.TEN).build();
+        when(estadisticas.buscarPorJugadorYRango(eq(1L), any(), any())).thenReturn(List.of(stat));
+        when(estrategia.calcular(any(), any(), any(), any())).thenReturn(new BigDecimal("150.00"));
+        var service = crearServicio(Map.of("performancePorPosicion", estrategia), "PERFORMANCE_POR_POSICION",
+                BigDecimal.TEN, BigDecimal.ONE);
+
+        service.recalcular(List.of(jugador), LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 7));
+
+        verify(cotizaciones).guardar(any(Cotizacion.class));
+    }
+
+    @Test
     void creaCotizacionInicialSoloSiNoExiste() {
         var jugador = Jugador.builder().id(1L).activo(true).nombre("Jugador").build();
         var service = crearServicio(Map.of(), "PERFORMANCE_GENERAL", BigDecimal.ZERO, BigDecimal.ONE);
