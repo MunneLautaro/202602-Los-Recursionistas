@@ -72,6 +72,11 @@ export function formatearDuracion(ms: number | null | undefined): string {
   return ms < 1000 ? `${ms} ms` : `${formatoNumero.format(ms / 1000)} s`;
 }
 
+/** Latencia en milisegundos con hasta dos decimales: 6.875 → "6,88 ms". */
+export function formatearMilisegundos(ms: number | null | undefined): string {
+  return ms === null || ms === undefined ? "Sin datos" : `${formatoNumero.format(ms)} ms`;
+}
+
 export function formatearUptime(segundos: number | null | undefined): string {
   if (segundos === null || segundos === undefined) {
     return "Sin datos";
