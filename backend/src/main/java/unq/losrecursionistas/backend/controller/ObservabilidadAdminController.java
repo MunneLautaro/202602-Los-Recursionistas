@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import unq.losrecursionistas.backend.controller.dto.observabilidad.ResumenNegocioResponse;
+import unq.losrecursionistas.backend.controller.dto.observabilidad.ResumenRendimientoResponse;
 import unq.losrecursionistas.backend.controller.dto.observabilidad.ResumenTecnicoResponse;
 import unq.losrecursionistas.backend.exceptions.ExcepcionValidacion;
 import unq.losrecursionistas.backend.service.interfaces.ObservabilidadService;
@@ -46,5 +47,15 @@ public class ObservabilidadAdminController {
     @ApiResponse(responseCode = "403", description = "Requiere ROLE_ADMIN")
     public ResumenTecnicoResponse tecnico() {
         return ResumenTecnicoResponse.desde(servicio.resumenTecnico());
+    }
+
+    @GetMapping("/rendimiento")
+    @Operation(summary = "Latencia p50/p95/p99 global y por endpoint, SLA del ranking y cache del ranking",
+            description = "Percentiles aproximados por buckets de histograma, acumulados desde el ultimo reinicio")
+    @ApiResponse(responseCode = "200", description = "Resumen de rendimiento")
+    @ApiResponse(responseCode = "401", description = "Sin autenticacion")
+    @ApiResponse(responseCode = "403", description = "Requiere ROLE_ADMIN")
+    public ResumenRendimientoResponse rendimiento() {
+        return ResumenRendimientoResponse.desde(servicio.resumenRendimiento());
     }
 }

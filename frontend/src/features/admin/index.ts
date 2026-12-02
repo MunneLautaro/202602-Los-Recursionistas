@@ -6,5 +6,8 @@ export * from "./components/GraficoMercado";
 export * from "./components/GraficoCotizacion";
 export * from "./components/PanelSaludTecnica";
 export * from "./components/GraficoRecursos";
+export * from "./components/PanelLatencia";
+export * from "./components/PanelSlaRanking";
+export * from "./components/PanelCacheRanking";
 export * from "./components/temaGraficos";
 export type * from "./types";

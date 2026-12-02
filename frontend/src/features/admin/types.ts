@@ -113,6 +113,55 @@ export interface ResumenTecnico {
   };
 }
 
+// --- Rendimiento: contrato de /api/admin/observabilidad/rendimiento ---
+// Latencias en ms, aproximadas por buckets de histograma y acumuladas desde el último reinicio.
+
+export interface RendimientoGlobal {
+  total: number;
+  p50Ms: number | null;
+  p95Ms: number | null;
+  p99Ms: number | null;
+  tasaErrorCliente: number | null;
+  tasaErrorServidor: number | null;
+}
+
+export interface EndpointRendimiento {
+  metodo: string;
+  uri: string;
+  cantidad: number;
+  tasaErrorCliente: number | null;
+  tasaErrorServidor: number | null;
+  p50Ms: number | null;
+  p95Ms: number | null;
+  p99Ms: number | null;
+}
+
+export interface SlaRanking {
+  objetivoP95Ms: number;
+  p95Ms: number | null;
+  proporcionDentroObjetivo: number | null;
+  proporcionDentroUnSegundo: number | null;
+  muestras: number;
+  /** null cuando todavía no hay muestras del ranking. */
+  cumple: boolean | null;
+}
+
+export interface CacheRanking {
+  aciertos: number;
+  fallos: number;
+  /** null cuando la caché todavía no recibió consultas. */
+  tasaAciertos: number | null;
+  entradas: number | null;
+}
+
+export interface ResumenRendimiento {
+  instante: string;
+  global: RendimientoGlobal;
+  endpoints: EndpointRendimiento[];
+  slaRanking: SlaRanking;
+  cacheRanking: CacheRanking;
+}
+
 export interface MuestraTecnica {
   instante: number;
   heapUsadoMb: number | null;

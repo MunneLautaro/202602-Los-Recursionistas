@@ -2,6 +2,7 @@ import { ApiError, fetchClient } from "../../../lib/fetchClient";
 import type {
   PeriodoObservabilidad,
   ResumenNegocio,
+  ResumenRendimiento,
   ResumenTecnico,
 } from "../types";
 
@@ -13,6 +14,7 @@ export const observabilidadApi = {
   negocio: (dias: PeriodoObservabilidad) =>
     fetchClient<ResumenNegocio>(`/api/admin/observabilidad/negocio?dias=${dias}`),
   tecnico: () => fetchClient<ResumenTecnico>("/api/admin/observabilidad/tecnico"),
+  rendimiento: () => fetchClient<ResumenRendimiento>("/api/admin/observabilidad/rendimiento"),
   /**
    * Estado de salud público. No depende de la autenticación, por lo que sirve para
    * detectar una caída de la base sin provocar un 401 que invalide la sesión.
