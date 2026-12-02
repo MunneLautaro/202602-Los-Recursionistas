@@ -89,8 +89,10 @@ class CotizacionServiceImplTest {
     void testEstrategiaInexistenteRegistraRecalculoFallidoYRelanza() {
         MetricasNegocio metricas = mock(MetricasNegocio.class);
         var service = servicioConMetricas(metricas, "INEXISTENTE");
+        List<Jugador> sinJugadores = List.of();
+        var hoy = LocalDate.now();
 
-        assertThrows(ExcepcionValidacion.class, () -> service.recalcular(List.of(), LocalDate.now(), LocalDate.now()));
+        assertThrows(ExcepcionValidacion.class, () -> service.recalcular(sinJugadores, hoy, hoy));
 
         var resultado = capturarRecalculo(metricas);
         assertFalse(resultado.exitoso());
@@ -184,9 +186,10 @@ class CotizacionServiceImplTest {
     @Test
     void serieRechazaRangoInvertidoSinConsultarRepositorio() {
         var servicio = nuevoServicio();
+        var desdePosterior = LocalDate.of(2026, 10, 31);
+        var hastaAnterior = LocalDate.of(2026, 10, 1);
 
-        assertThrows(ExcepcionValidacion.class, () -> servicio.serie(1L,
-                LocalDate.of(2026, 10, 31), LocalDate.of(2026, 10, 1)));
+        assertThrows(ExcepcionValidacion.class, () -> servicio.serie(1L, desdePosterior, hastaAnterior));
         verifyNoInteractions(jugadores, cotizaciones);
     }
 

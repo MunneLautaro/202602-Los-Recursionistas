@@ -67,9 +67,10 @@ class BasicControllersTest {
         var controller = new JugadorController(jugadores);
 
         assertThat(controller.obtenerJugadorPorId(1L).nombre()).isEqualTo("Jugador");
-        assertThat(controller.estadisticas(1L).get("equipo")).isEqualTo("Equipo");
-        assertThat(((java.util.Map<?, ?>) controller.estadisticas(1L).get("totalesGlobal"))
-                .get("ratingPromedio")).isEqualTo(new BigDecimal("7.50"));
+        assertThat(controller.estadisticas(1L)).containsEntry("equipo", "Equipo");
+        assertThat(controller.estadisticas(1L)).extractingByKey("totalesGlobal")
+                .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                .containsEntry("ratingPromedio", new BigDecimal("7.50"));
         when(jugadores.buscarJugadoresConFiltro(any(), eq(0))).thenReturn(Page.empty());
         assertThat(controller.buscarJugadoresConFiltro(
                 new unq.losrecursionistas.backend.controller.dto.jugador.JugadorFiltroRequestDTO(null, null, null, null), 0))
