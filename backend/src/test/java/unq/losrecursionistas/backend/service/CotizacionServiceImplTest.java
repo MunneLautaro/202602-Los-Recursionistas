@@ -210,6 +210,93 @@ class CotizacionServiceImplTest {
         assertTrue(nuevoServicio().serie(1L, null, null).isEmpty());
     }
 
+    @Test
+    void comparaSeriesDeDosJugadoresYConservaSuOrden() {
+        var desde = LocalDate.of(2026, 11, 1);
+        var hasta = LocalDate.of(2026, 11, 30);
+        var primerJugador = Jugador.builder().id(1L).build();
+        var segundoJugador = Jugador.builder().id(2L).build();
+        var primeraCotizacion = cotizacionPrevia(primerJugador, "100.00");
+        var segundaCotizacion = cotizacionPrevia(segundoJugador, "125.00");
+        when(jugadores.existe(1L)).thenReturn(true);
+        when(jugadores.existe(2L)).thenReturn(true);
+        when(cotizaciones.buscarSeriePorJugador(1L, desde, hasta, CotizacionServiceImpl.MAX_PUNTOS_SERIE))
+                .thenReturn(List.of(primeraCotizacion));
+        when(cotizaciones.buscarSeriePorJugador(2L, desde, hasta, CotizacionServiceImpl.MAX_PUNTOS_SERIE))
+                .thenReturn(List.of(segundaCotizacion));
+
+        var resultado = nuevoServicio().compararSeries(List.of(1L, 2L), desde, hasta);
+
+        assertThat(resultado.keySet()).containsExactly(1L, 2L);
+        assertThat(resultado.get(1L)).containsExactly(primeraCotizacion);
+        assertThat(resultado.get(2L)).containsExactly(segundaCotizacion);
+    }
+
+    @Test
+    void comparaSeriesYPermiteJugadoresSinCotizaciones() {
+        var desde = LocalDate.of(2026, 11, 1);
+        var hasta = LocalDate.of(2026, 11, 30);
+        when(jugadores.existe(1L)).thenReturn(true);
+        when(jugadores.existe(2L)).thenReturn(true);
+        when(cotizaciones.buscarSeriePorJugador(1L, desde, hasta, CotizacionServiceImpl.MAX_PUNTOS_SERIE))
+                .thenReturn(List.of());
+        when(cotizaciones.buscarSeriePorJugador(2L, desde, hasta, CotizacionServiceImpl.MAX_PUNTOS_SERIE))
+                .thenReturn(List.of());
+
+        var resultado = nuevoServicio().compararSeries(List.of(1L, 2L), desde, hasta);
+
+        assertThat(resultado).containsKeys(1L, 2L);
+        assertThat(resultado.get(1L)).isEmpty();
+        assertThat(resultado.get(2L)).isEmpty();
+    }
+
+    @Test
+    void rechazaCantidadInvalidaDeJugadoresSinConsultarRepositorios() {
+        var servicio = nuevoServicio();
+        var desde = LocalDate.of(2026, 11, 1);
+        var hasta = LocalDate.of(2026, 11, 30);
+
+        assertThatThrownBy(() -> servicio.compararSeries(List.of(1L), desde, hasta))
+                .isInstanceOf(ExcepcionValidacion.class);
+        assertThatThrownBy(() -> servicio.compararSeries(List.of(1L, 2L, 3L, 4L), desde, hasta))
+                .isInstanceOf(ExcepcionValidacion.class);
+        assertThatThrownBy(() -> servicio.compararSeries(List.of(1L, 1L), desde, hasta))
+                .isInstanceOf(ExcepcionValidacion.class);
+        assertThatThrownBy(() -> servicio.compararSeries(null, desde, hasta))
+                .isInstanceOf(ExcepcionValidacion.class);
+        assertThatThrownBy(() -> servicio.compararSeries(java.util.Arrays.asList(1L, null), desde, hasta))
+                .isInstanceOf(ExcepcionValidacion.class);
+        verifyNoInteractions(jugadores, cotizaciones);
+    }
+
+    @Test
+    void rechazaRangoInvalidoODeMasDeNoventaDiasSinConsultarRepositorios() {
+        var servicio = nuevoServicio();
+        var desde = LocalDate.of(2026, 1, 1);
+        var hasta = LocalDate.of(2026, 4, 1);
+
+        assertThatThrownBy(() -> servicio.compararSeries(List.of(1L, 2L), desde, hasta))
+                .isInstanceOf(ExcepcionValidacion.class);
+        assertThatThrownBy(() -> servicio.compararSeries(List.of(1L, 2L), hasta, desde))
+                .isInstanceOf(ExcepcionValidacion.class);
+        assertThatThrownBy(() -> servicio.compararSeries(List.of(1L, 2L), null, hasta))
+                .isInstanceOf(ExcepcionValidacion.class);
+        assertThatThrownBy(() -> servicio.compararSeries(List.of(1L, 2L), desde, null))
+                .isInstanceOf(ExcepcionValidacion.class);
+        verifyNoInteractions(jugadores, cotizaciones);
+    }
+
+    @Test
+    void compararSeriesDeJugadorInexistenteLanzaRecursoNoEncontrado() {
+        when(jugadores.existe(99L)).thenReturn(false);
+        var servicio = nuevoServicio();
+
+        assertThatThrownBy(() -> servicio.compararSeries(List.of(99L, 2L),
+                LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30)))
+                .isInstanceOf(ExcepcionRecursoNoEncontrado.class);
+        verify(cotizaciones, never()).buscarSeriePorJugador(anyLong(), any(), any(), anyInt());
+    }
+
     private CotizacionServiceImpl nuevoServicio() {
         return new CotizacionServiceImpl(jugadores, estadisticas, cotizaciones,
                 Map.of("PERFORMANCE_GENERAL", estrategia), "PERFORMANCE_GENERAL", 7,
