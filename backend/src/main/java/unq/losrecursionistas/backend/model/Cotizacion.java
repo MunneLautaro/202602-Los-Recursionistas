@@ -10,8 +10,10 @@ import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "cotizaciones", indexes = {
-        @Index(name = "idx_cotizacion_jugador_timestamp",
-                columnList = "jugador_id,timestamp_calculo DESC"),
+        // Resuelve la cotizacion vigente y la anterior de cada jugador (mercado y ranking)
+        // con el mismo orden que las consultas, sin ordenar en memoria.
+        @Index(name = "idx_cotizacion_jugador_timestamp_id",
+                columnList = "jugador_id,timestamp_calculo DESC,id DESC"),
         @Index(name = "idx_cotizacion_timestamp",
                 columnList = "timestamp_calculo DESC")
 })

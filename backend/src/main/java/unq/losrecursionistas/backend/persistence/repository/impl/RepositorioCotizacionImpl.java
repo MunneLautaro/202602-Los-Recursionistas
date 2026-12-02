@@ -57,8 +57,9 @@ public class RepositorioCotizacionImpl implements RepositorioCotizacion {
     }
 
     @Override
-    public Page<RankingCotizacion> buscarRanking(Long ligaId, String posicion, Pageable pageable) {
-        return dao.buscarRanking(ligaId, posicion, pageable)
+    public Page<RankingCotizacion> buscarRanking(Long ligaId, String posicion, String estrategia,
+                                                 Pageable pageable) {
+        return dao.buscarRanking(ligaId, posicion, estrategia, pageable)
                 .map(r -> new RankingCotizacion(r.getJugadorId(), r.getNombre(), r.getPosicion(),
                         r.getEquipo(), r.getLiga(), r.getValorActual(), r.getValorAnterior(),
                         r.getVariacion()));

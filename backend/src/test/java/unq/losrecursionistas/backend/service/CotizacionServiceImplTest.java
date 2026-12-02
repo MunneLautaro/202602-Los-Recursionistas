@@ -5,13 +5,17 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import unq.losrecursionistas.backend.exceptions.ExcepcionRecursoNoEncontrado;
 import unq.losrecursionistas.backend.exceptions.ExcepcionValidacion;
+import unq.losrecursionistas.backend.model.ConfiguracionEstrategia;
 import unq.losrecursionistas.backend.model.Cotizacion;
 import unq.losrecursionistas.backend.model.EstadisticaPartido;
 import unq.losrecursionistas.backend.model.Jugador;
 import unq.losrecursionistas.backend.model.RankingCotizacion;
+import unq.losrecursionistas.backend.persistence.repository.interfaces.RepositorioConfiguracionEstrategia;
 import unq.losrecursionistas.backend.persistence.repository.interfaces.RepositorioCotizacion;
 import unq.losrecursionistas.backend.persistence.repository.interfaces.RepositorioEstadisticaPartido;
 import unq.losrecursionistas.backend.persistence.repository.interfaces.RepositorioJugador;
@@ -37,6 +41,7 @@ class CotizacionServiceImplTest {
     @Mock RepositorioJugador jugadores;
     @Mock RepositorioEstadisticaPartido estadisticas;
     @Mock RepositorioCotizacion cotizaciones;
+    @Mock RepositorioConfiguracionEstrategia configuracionEstrategia;
     @Mock EstrategiaCotizacion estrategia;
 
     @Test
@@ -302,12 +307,37 @@ class CotizacionServiceImplTest {
     @Test
     void transformaRankingYNormalizaLaPosicion() {
         var fila = new RankingCotizacion(1L, "Jugador", "Delantero", null, null, null, null, null);
-        when(cotizaciones.buscarRanking(eq(2L), eq("delantero"), any()))
+        when(cotizaciones.buscarRanking(eq(2L), eq("delantero"), eq("PERFORMANCE_GENERAL"), any()))
                 .thenReturn(new PageImpl<>(List.of(fila)));
         var service = crearServicio(Map.of(), "PERFORMANCE_GENERAL", BigDecimal.TEN, BigDecimal.ONE);
 
         assertThat(service.ranking(2L, " Delantéro ", 0, 10)).hasSize(1);
-        verify(cotizaciones).buscarRanking(eq(2L), eq("delantero"), any());
+        verify(cotizaciones).buscarRanking(eq(2L), eq("delantero"), eq("PERFORMANCE_GENERAL"), any());
+    }
+
+    @Test
+    void rankingUsaLaEstrategiaPersistidaAunqueDifieraDeLaConfigurada() {
+        when(configuracionEstrategia.buscar()).thenReturn(
+                new ConfiguracionEstrategia("PERFORMANCE_POR_POSICION", LocalDateTime.now()));
+        when(cotizaciones.buscarRanking(any(), any(), any(), any())).thenReturn(Page.empty());
+        var service = crearServicioConConfiguracion("PERFORMANCE_GENERAL");
+
+        service.ranking(null, null, 0, 10);
+
+        verify(cotizaciones).buscarRanking(isNull(), isNull(), eq("PERFORMANCE_POR_POSICION"),
+                eq(PageRequest.of(0, 10)));
+    }
+
+    @Test
+    void rankingSinEstrategiaPersistidaUsaLaConfigurada() {
+        when(configuracionEstrategia.buscar()).thenReturn(null);
+        when(cotizaciones.buscarRanking(any(), any(), any(), any())).thenReturn(Page.empty());
+        var service = crearServicioConConfiguracion("PERFORMANCE_GENERAL");
+
+        service.ranking(null, null, 0, 10);
+
+        verify(cotizaciones).buscarRanking(isNull(), isNull(), eq("PERFORMANCE_GENERAL"),
+                eq(PageRequest.of(0, 10)));
     }
 
     @Test
@@ -325,5 +355,10 @@ class CotizacionServiceImplTest {
                                                  BigDecimal factorEscala) {
         return new CotizacionServiceImpl(jugadores, estadisticas, cotizaciones, estrategias,
                 estrategiaActiva, 7, valorBase, factorEscala);
+    }
+
+    private CotizacionServiceImpl crearServicioConConfiguracion(String estrategiaConfigurada) {
+        return new CotizacionServiceImpl(jugadores, estadisticas, cotizaciones, Map.of(),
+                configuracionEstrategia, estrategiaConfigurada, 7, BigDecimal.TEN, BigDecimal.ONE);
     }
 }

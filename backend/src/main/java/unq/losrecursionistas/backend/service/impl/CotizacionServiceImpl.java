@@ -257,7 +257,7 @@ public class CotizacionServiceImpl implements CotizacionService {
     public Page<RankingCotizacion> ranking(Long ligaId, String posicion, int pagina, int tamano) {
         validarPagina(pagina, tamano);
         return cotizaciones.buscarRanking(ligaId, normalizarPosicion(posicion),
-                PageRequest.of(pagina, tamano));
+                resolverCodigoEstrategia(), PageRequest.of(pagina, tamano));
     }
 
     @Override
